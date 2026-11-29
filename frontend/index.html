@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="strawberry">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Raspberry Notes — Cute Pi Notes</title>
+  <meta name="theme-color" content="#ffd6e5" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Decorative floating pastel clouds/sparkles in background -->
+  <div class="bg-decor" aria-hidden="true">
+    <span class="bg-blob blob-1"></span>
+    <span class="bg-blob blob-2"></span>
+    <span class="bg-blob blob-3"></span>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand" id="brandHome" title="Raspberry Notes">
+        <div class="brand-mascot" id="brandMascot" aria-hidden="true"></div>
+        <div class="brand-text">
+          <h1>Raspberry Notes</h1>
+          <span class="brand-sub">sweet &amp; tiny pi notes ✨</span>
+        </div>
+      </div>
+
+      <div class="search-wrap">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="Search cute notes..."
+          autocomplete="off"
+          aria-label="Search notes"
+        />
+        <button type="button" id="clearSearchBtn" class="icon-clear hidden" aria-label="Clear search">✕</button>
+      </div>
+
+      <div class="header-actions">
+        <div class="theme-picker-wrap">
+          <button type="button" id="themeToggleBtn" class="pill-btn soft-btn" title="Change pastel theme" aria-haspopup="true" aria-expanded="false">
+            <span class="btn-emoji">🎨</span>
+            <span class="btn-label">Theme</span>
+          </button>
+          <div id="themeMenu" class="theme-menu hidden" role="menu">
+            <div class="theme-menu-title">Pick your vibe ✨</div>
+            <button type="button" class="theme-option" data-theme-choice="strawberry" role="menuitem">
+              <span class="swatch swatch-strawberry"></span> Strawberry Milk
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="matcha" role="menuitem">
+              <span class="swatch swatch-matcha"></span> Matcha Mint
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="lavender" role="menuitem">
+              <span class="swatch swatch-lavender"></span> Lavender Dream
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="peach" role="menuitem">
+              <span class="swatch swatch-peach"></span> Peach Sorbet
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="sky" role="menuitem">
+              <span class="swatch swatch-sky"></span> Sky Cloud
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="starry" role="menuitem">
+              <span class="swatch swatch-starry"></span> Starry Night
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Category Pills -->
+    <nav class="category-bar" id="categoryBar" aria-label="Note categories"></nav>
+  </header>
+
+  <!-- Main Notes Board -->
+  <main class="board-container">
+    <div class="board-status" id="boardStatus"></div>
+    <section class="notes-grid" id="notesGrid" aria-label="Your notes"></section>
+
+    <div class="empty-state hidden" id="emptyState">
+      <div class="empty-mascot" id="emptyMascot"></div>
+      <h2>No cute notes here yet!</h2>
+      <p>Tap the pink <strong>+</strong> button to jot down a sweet memo, checklist, or doodle.</p>
+      <button type="button" class="pill-btn primary-btn" id="emptyCreateBtn">✨ Create my first note</button>
+    </div>
+  </main>
+
+  <!-- Floating Action Buttons -->
+  <div class="fab-group">
+    <button type="button" id="fabChecklist" class="fab-mini" title="New Cute Checklist" aria-label="New Cute Checklist">
+      <span>☑</span>
+      <span class="fab-tip">Checklist</span>
+    </button>
+    <button type="button" id="fabNote" class="fab-main" title="New Cute Note" aria-label="New Cute Note">
+      <span>＋</span>
+    </button>
+  </div>
+
+  <!-- Note Editor Modal -->
+  <div id="editorModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editorTitleInput">
+    <div id="editorSheet" class="editor-sheet note-paper color-pink pattern-plain frame-tape font-rounded">
+      <div class="washi-tape" aria-hidden="true"></div>
+      <div class="ribbon-badge" aria-hidden="true">🎀</div>
+
+      <!-- Editor Top Bar -->
+      <div class="editor-topbar">
+        <div class="editor-mode-switch" role="tablist">
+          <button type="button" id="modeNoteBtn" class="mode-tab active" data-mode="note">📝 Note</button>
+          <button type="button" id="modeChecklistBtn" class="mode-tab" data-mode="checklist">💖 Checklist</button>
+        </div>
+        <div class="editor-top-actions">
+          <button type="button" id="editorPinBtn" class="circle-icon-btn" title="Pin note to top" aria-label="Pin note">📌</button>
+          <button type="button" id="editorDeleteBtn" class="circle-icon-btn danger hidden" title="Delete note" aria-label="Delete note">🗑️</button>
+          <button type="button" id="editorCloseBtn" class="circle-icon-btn" title="Close" aria-label="Close editor">✕</button>
+        </div>
+      </div>
+
+      <!-- Editor Body -->
+      <div class="editor-body">
+        <input
+          type="text"
+          id="editorTitleInput"
+          class="editor-title-input"
+          placeholder="Give your note a cute title..."
+          maxlength="200"
+        />
+
+        <!-- Meta Row -->
+        <div class="editor-meta-row">
+          <span class="meta-chip" id="editorCategoryChip">🏷️ Personal</span>
+          <span class="meta-chip hidden" id="editorReminderChip">⏰ </span>
+          <span class="meta-chip hidden" id="editorLockedChip">🔒 Locked</span>
+        </div>
+
+        <!-- Note Textarea -->
+        <div id="noteContentWrap" class="editor-content-wrap">
+          <textarea
+            id="editorContentInput"
+            class="editor-textarea"
+            placeholder="Write something sweet, cozy, or important..."
+            rows="6"
+          ></textarea>
+        </div>
+
+        <!-- Checklist Editor -->
+        <div id="checklistWrap" class="checklist-editor hidden">
+          <ul id="checklistItems" class="checklist-list"></ul>
+          <div class="checklist-add-row">
+            <input
+              type="text"
+              id="newChecklistInput"
+              placeholder="Add a cute task..."
+              maxlength="300"
+            />
+            <button type="button" id="addChecklistBtn" class="pill-btn soft-btn">+ Add</button>
+          </div>
+        </div>
+
+        <!-- Attached Doodle Preview -->
+        <div id="doodlePreviewWrap" class="doodle-preview-wrap hidden">
+          <img id="doodlePreviewImg" alt="Your cute doodle" />
+          <button type="button" id="removeDoodleBtn" class="tiny-pill-btn" title="Remove doodle">✕ Remove doodle</button>
+        </div>
+
+        <!-- Pinned Stickers Display -->
+        <div id="editorStickersDisplay" class="editor-stickers-row"></div>
+      </div>
+
+      <!-- Studio Customization Drawer -->
+      <div class="studio-bar">
+        <div class="studio-tabs" role="tablist">
+          <button type="button" class="studio-tab active" data-panel="paper">🎨 Paper</button>
+          <button type="button" class="studio-tab" data-panel="stickers">✨ Stickers</button>
+          <button type="button" class="studio-tab" data-panel="style">✏️ Style</button>
+          <button type="button" class="studio-tab" data-panel="doodle">🖌️ Doodle</button>
+          <button type="button" class="studio-tab" data-panel="lock">🔒 Lock</button>
+        </div>
+
+        <!-- Panel: Paper (Colors, Patterns, Frames) -->
+        <div class="studio-panel" id="panel-paper">
+          <div class="studio-row">
+            <span class="studio-label">Color</span>
+            <div class="chip-row" id="colorChoices">
+              <button type="button" class="color-dot c-pink" data-color="pink" title="Strawberry Pink"></button>
+              <button type="button" class="color-dot c-yellow" data-color="yellow" title="Butter Yellow"></button>
+              <button type="button" class="color-dot c-mint" data-color="mint" title="Mint Cream"></button>
+              <button type="button" class="color-dot c-lavender" data-color="lavender" title="Lavender Mist"></button>
+              <button type="button" class="color-dot c-sky" data-color="sky" title="Sky Blue"></button>
+              <button type="button" class="color-dot c-peach" data-color="peach" title="Peach Cream"></button>
+              <button type="button" class="color-dot c-cream" data-color="cream" title="Pure Cloud"></button>
+            </div>
+          </div>
+          <div class="studio-row">
+            <span class="studio-label">Paper</span>
+            <div class="chip-row" id="patternChoices">
+              <button type="button" class="mini-chip" data-pattern="plain">Plain</button>
+              <button type="button" class="mini-chip" data-pattern="dots">Dots</button>
+              <button type="button" class="mini-chip" data-pattern="lines">Lined</button>
+              <button type="button" class="mini-chip" data-pattern="grid">Grid</button>
+              <button type="button" class="mini-chip" data-pattern="gingham">Gingham</button>
+              <button type="button" class="mini-chip" data-pattern="hearts">Confetti</button>
+            </div>
+          </div>
+          <div class="studio-row">
+            <span class="studio-label">Frame</span>
+            <div class="chip-row" id="frameChoices">
+              <button type="button" class="mini-chip" data-frame="tape">Washi Tape</button>
+              <button type="button" class="mini-chip" data-frame="stitch">Stitched</button>
+              <button type="button" class="mini-chip" data-frame="scallop">Lace</button>
+              <button type="button" class="mini-chip" data-frame="ribbon">Ribbon</button>
+              <button type="button" class="mini-chip" data-frame="none">Clean</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel: Stickers -->
+        <div class="studio-panel hidden" id="panel-stickers">
+          <div class="sticker-picker-hint">Tap up to 4 kawaii stickers to decorate this note!</div>
+          <div class="sticker-grid" id="stickerPickerGrid"></div>
+        </div>
+
+        <!-- Panel: Style (Font, Bullets, Category, Reminder) -->
+        <div class="studio-panel hidden" id="panel-style">
+          <div class="studio-row">
+            <span class="studio-label">Font</span>
+            <div class="chip-row" id="fontChoices">
+              <button type="button" class="mini-chip font-rounded" data-font="rounded">Rounded</button>
+              <button type="button" class="mini-chip font-handwritten" data-font="handwritten">Handwritten</button>
+              <button type="button" class="mini-chip font-serif" data-font="serif">Cozy Serif</button>
+              <button type="button" class="mini-chip font-mono" data-font="mono">Typewriter</button>
+            </div>
+          </div>
+          <div class="studio-row">
+            <span class="studio-label">Bullets</span>
+            <div class="chip-row" id="bulletChoices">
+              <button type="button" class="mini-chip" data-bullet="heart">♥ Heart</button>
+              <button type="button" class="mini-chip" data-bullet="star">★ Star</button>
+              <button type="button" class="mini-chip" data-bullet="flower">✿ Flower</button>
+              <button type="button" class="mini-chip" data-bullet="berry">● Berry</button>
+              <button type="button" class="mini-chip" data-bullet="check">☑ Check</button>
+            </div>
+          </div>
+          <div class="studio-row">
+            <span class="studio-label">Folder</span>
+            <div class="chip-row">
+              <select id="editorCategorySelect" class="cute-select" aria-label="Category">
+                <option value="Personal">Personal</option>
+                <option value="To-Do">To-Do</option>
+                <option value="Ideas">Ideas</option>
+                <option value="Diary">Diary</option>
+                <option value="Shopping">Shopping</option>
+              </select>
+              <input type="date" id="editorReminderInput" class="cute-select" aria-label="Reminder date" title="Optional reminder date" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel: Doodle Pad -->
+        <div class="studio-panel hidden" id="panel-doodle">
+          <div class="doodle-toolbar">
+            <div class="doodle-colors" id="doodleColors">
+              <button type="button" class="ink-dot active" data-ink="#5a3b47" style="background:#5a3b47" title="Berry Ink"></button>
+              <button type="button" class="ink-dot" data-ink="#ff6b98" style="background:#ff6b98" title="Pink"></button>
+              <button type="button" class="ink-dot" data-ink="#ff9f5a" style="background:#ff9f5a" title="Peach"></button>
+              <button type="button" class="ink-dot" data-ink="#54b884" style="background:#54b884" title="Mint"></button>
+              <button type="button" class="ink-dot" data-ink="#6aa8f8" style="background:#6aa8f8" title="Sky"></button>
+              <button type="button" class="ink-dot" data-ink="#a97ff5" style="background:#a97ff5" title="Lavender"></button>
+            </div>
+            <div class="doodle-actions">
+              <button type="button" id="doodleClearBtn" class="tiny-pill-btn">Clear</button>
+              <button type="button" id="doodleApplyBtn" class="tiny-pill-btn accent">Attach Doodle ✨</button>
+            </div>
+          </div>
+          <canvas id="doodleCanvas" width="460" height="170"></canvas>
+        </div>
+
+        <!-- Panel: Lock -->
+        <div class="studio-panel hidden" id="panel-lock">
+          <div class="lock-panel-inner">
+            <p class="lock-desc" id="lockPanelDesc">Protect private diary notes with a secret 4+ digit PIN.</p>
+            <div class="lock-input-row">
+              <input type="password" id="editorPinInput" inputmode="numeric" placeholder="Enter 4+ digit PIN" maxlength="16" />
+              <button type="button" id="toggleLockBtn" class="pill-btn soft-btn">🔒 Lock Note</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Editor Footer -->
+      <div class="editor-footer">
+        <span class="editor-status-msg" id="editorStatusMsg"></span>
+        <button type="button" id="editorSaveBtn" class="pill-btn primary-btn">💾 Save Cute Note</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIN Unlock Modal -->
+  <div id="pinModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+    <div class="pin-card">
+      <div class="pin-icon">🔒</div>
+      <h3 id="pinModalTitle">Secret Note</h3>
+      <p id="pinModalSubtitle">Enter your PIN to peek inside this cute note.</p>
+      <input type="password" id="pinUnlockInput" inputmode="numeric" placeholder="••••" maxlength="16" autocomplete="off" />
+      <div class="pin-error hidden" id="pinErrorMsg">Oops! Wrong PIN, try again.</div>
+      <div class="pin-actions">
+        <button type="button" id="pinCancelBtn" class="pill-btn soft-btn">Cancel</button>
+        <button type="button" id="pinConfirmBtn" class="pill-btn primary-btn">Unlock ✨</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/stickers.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
