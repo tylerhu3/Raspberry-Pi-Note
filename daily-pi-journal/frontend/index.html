@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="banyan">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Daily Pi Journal — Deep Daily Reflections</title>
+  <meta name="theme-color" content="#f4f5f4" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=La+Belle+Aurore&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-top">
+        <button type="button" class="brand" id="brandHome" title="Jump to Today">
+          <span class="brand-leaf" aria-hidden="true">
+            <svg viewBox="0 0 28 28" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 23C5 13 11 5 23 5c0 12-8 18-18 18Z" />
+              <path d="M5 23c4-5 8-9 13-13" />
+            </svg>
+          </span>
+          <span class="brand-title" id="journalBrandTitle">Daily Pi Journal</span>
+        </button>
+
+        <div class="header-controls">
+          <div class="theme-wrap">
+            <button type="button" id="themeBtn" class="ghost-pill" aria-haspopup="true" aria-expanded="false" title="Change color palette">
+              <span class="swatch-dot"></span>
+              <span>Palette</span>
+            </button>
+            <div id="themeMenu" class="dropdown-menu hidden" role="menu">
+              <div class="dropdown-label">Calm Palettes</div>
+              <button type="button" class="theme-option" data-theme-choice="banyan" role="menuitem">
+                <span class="mini-swatch sw-banyan"></span> Banyan Sage
+              </button>
+              <button type="button" class="theme-option" data-theme-choice="clay" role="menuitem">
+                <span class="mini-swatch sw-clay"></span> Warm Clay
+              </button>
+              <button type="button" class="theme-option" data-theme-choice="mist" role="menuitem">
+                <span class="mini-swatch sw-mist"></span> Morning Mist
+              </button>
+              <button type="button" class="theme-option" data-theme-choice="moss" role="menuitem">
+                <span class="mini-swatch sw-moss"></span> Evening Moss
+              </button>
+            </div>
+          </div>
+
+          <a href="/api/export/markdown" class="ghost-pill" title="Export journal as Markdown">
+            <span>Export</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Segmented Navigation -->
+      <nav class="view-nav" aria-label="Journal views">
+        <button type="button" class="nav-tab active" data-view="write">Write</button>
+        <button type="button" class="nav-tab" data-view="archive">Past Pages</button>
+        <button type="button" class="nav-tab" data-view="questions">Questions</button>
+      </nav>
+    </header>
+
+    <!-- VIEW 1: WRITE (DEEP DAILY JOURNAL) -->
+    <main id="view-write" class="view-panel">
+      <!-- Live Day & Date Banner -->
+      <section class="day-hero">
+        <p class="greeting-line" id="greetingLine">Good evening</p>
+        <h1 class="script-heading" id="dayScriptHeading">Daily Journal</h1>
+
+        <div class="date-stepper">
+          <button type="button" id="prevDayBtn" class="icon-btn" aria-label="Previous day" title="Previous day">‹</button>
+          <label class="date-display-btn" for="entryDateInput" title="Pick any date">
+            <span id="formattedDateLabel">Today</span>
+            <input type="date" id="entryDateInput" aria-label="Select journal date" />
+          </label>
+          <button type="button" id="nextDayBtn" class="icon-btn" aria-label="Next day" title="Next day">›</button>
+          <button type="button" id="jumpTodayBtn" class="text-btn hidden">Back to Today</button>
+        </div>
+
+        <!-- 7-Day Week Strip -->
+        <div class="week-strip" id="weekStrip" aria-label="Days of the week"></div>
+      </section>
+
+      <!-- Locked Notice -->
+      <div id="lockedBanner" class="surface-card tone-sage locked-banner hidden">
+        <p class="locked-title">This day's journal is privately locked.</p>
+        <p class="locked-sub">Enter your PIN to read or continue writing this reflection.</p>
+        <button type="button" id="unlockCurrentBtn" class="btn-light">Unlock Page</button>
+      </div>
+
+      <!-- Main Guided Journal Form -->
+      <form id="entryForm" class="journal-form" autocomplete="off">
+        <!-- Chapter Title, Mood & Fulfillment Check-in -->
+        <section class="checkin-bar">
+          <div class="checkin-top">
+            <input
+              type="text"
+              id="entryTitleInput"
+              class="chapter-title-input"
+              placeholder="If today were a chapter, what would its title be?"
+              maxlength="200"
+            />
+            <div class="meta-status-pills">
+              <span class="status-pill" id="progressPill">0 reflected</span>
+              <span class="status-pill" id="wordCounter">0 words</span>
+              <span class="status-pill autosave-pill" id="saveStatus">Ready</span>
+            </div>
+          </div>
+
+          <div class="checkin-bottom">
+            <div class="checkin-group">
+              <span class="micro-label">Mood</span>
+              <div class="mood-row" id="moodSelector" role="radiogroup" aria-label="Today's mood">
+                <button type="button" class="mood-pill active" data-mood="grounded">Grounded</button>
+                <button type="button" class="mood-pill" data-mood="grateful">Grateful</button>
+                <button type="button" class="mood-pill" data-mood="reflective">Reflective</button>
+                <button type="button" class="mood-pill" data-mood="stretched">Stretched</button>
+                <button type="button" class="mood-pill" data-mood="hopeful">Hopeful</button>
+                <button type="button" class="mood-pill" data-mood="weary">Weary</button>
+              </div>
+            </div>
+
+            <div class="checkin-group fulfillment-group">
+              <span class="micro-label">Day fulfillment</span>
+              <div class="fulfillment-dots" id="fulfillmentSelector" role="radiogroup" aria-label="Day fulfillment rating 1 to 5">
+                <button type="button" class="dot-btn" data-rating="1" title="1 — Heavy">1</button>
+                <button type="button" class="dot-btn" data-rating="2" title="2 — Low">2</button>
+                <button type="button" class="dot-btn active" data-rating="3" title="3 — Steady">3</button>
+                <button type="button" class="dot-btn" data-rating="4" title="4 — Good">4</button>
+                <button type="button" class="dot-btn" data-rating="5" title="5 — Fulfilling">5</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Deep Guided Question Cards (2-column alternating Linen & Sage grid) -->
+        <section class="questions-grid" id="questionsGrid" aria-label="Daily reflection questions"></section>
+
+        <!-- Rotating Deep Question of the Day -->
+        <section class="surface-card tone-linen deep-question-card">
+          <div class="card-header-row">
+            <span class="micro-label">Deep question of the day</span>
+            <button type="button" id="shuffleDeepBtn" class="text-btn" title="Try a different deep question">Shuffle question</button>
+          </div>
+          <p class="deep-prompt-heading" id="deepPromptText">When did I feel most like myself today?</p>
+          <textarea
+            id="deepAnswerInput"
+            class="card-textarea"
+            rows="3"
+            placeholder="Take a quiet moment with this question..."
+          ></textarea>
+        </section>
+
+        <!-- Open Freewrite & Tags -->
+        <section class="surface-card tone-sage freewrite-card">
+          <div class="card-header-row">
+            <span class="micro-label">Open reflection</span>
+            <span class="micro-hint on-sage">Anything else on your mind</span>
+          </div>
+          <textarea
+            id="freewriteInput"
+            class="card-textarea on-sage"
+            rows="4"
+            placeholder="Unstructured space for stray thoughts, stories, or notes to your future self..."
+          ></textarea>
+          <input
+            type="text"
+            id="tagsInput"
+            class="field-input on-sage tags-field"
+            placeholder="Tags (comma-separated, e.g. work, family, breakthrough, calm)"
+            maxlength="200"
+          />
+        </section>
+
+        <!-- Privacy & Save Bar -->
+        <div class="composer-footer">
+          <div class="privacy-controls">
+            <label class="lock-toggle">
+              <input type="checkbox" id="lockEntryCheckbox" />
+              <span>PIN lock this day</span>
+            </label>
+            <input
+              type="password"
+              id="entryPinInput"
+              class="pin-inline-input hidden"
+              placeholder="4+ digit PIN"
+              inputmode="numeric"
+              maxlength="16"
+            />
+          </div>
+
+          <div class="action-buttons">
+            <button type="button" id="deleteEntryBtn" class="btn-ghost-danger hidden">Delete Page</button>
+            <button type="submit" id="saveEntryBtn" class="btn-primary">Save Page</button>
+          </div>
+        </div>
+      </form>
+    </main>
+
+    <!-- VIEW 2: PAST PAGES ARCHIVE -->
+    <main id="view-archive" class="view-panel hidden">
+      <div class="day-hero">
+        <h1 class="script-heading">Past Pages</h1>
+        <p class="view-subtitle">Search your reflections, track your rhythm, or revisit a past day.</p>
+      </div>
+
+      <!-- Stats Strip -->
+      <section class="stats-strip" aria-label="Journal statistics">
+        <div class="stat-pill">
+          <span class="stat-value" id="statStreak">0</span>
+          <span class="stat-label">day streak</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-value" id="statEntries">0</span>
+          <span class="stat-label">pages</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-value" id="statWords">0</span>
+          <span class="stat-label">words</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-value" id="statFulfillment">—</span>
+          <span class="stat-label">avg fulfillment</span>
+        </div>
+      </section>
+
+      <div class="archive-controls">
+        <div class="archive-search-row">
+          <input
+            type="search"
+            id="archiveSearchInput"
+            class="field-input search-field"
+            placeholder="Search across all answers, titles, and tags..."
+            aria-label="Search journal entries"
+          />
+          <button type="button" id="revisitMemoryBtn" class="ghost-pill" title="Open a random past reflection">
+            Revisit Memory
+          </button>
+        </div>
+
+        <div class="mood-filter-row" id="archiveMoodFilters">
+          <button type="button" class="filter-pill active" data-mood-filter="all">All</button>
+          <button type="button" class="filter-pill" data-mood-filter="grounded">Grounded</button>
+          <button type="button" class="filter-pill" data-mood-filter="grateful">Grateful</button>
+          <button type="button" class="filter-pill" data-mood-filter="reflective">Reflective</button>
+          <button type="button" class="filter-pill" data-mood-filter="stretched">Stretched</button>
+          <button type="button" class="filter-pill" data-mood-filter="hopeful">Hopeful</button>
+          <button type="button" class="filter-pill" data-mood-filter="weary">Weary</button>
+        </div>
+      </div>
+
+      <section class="archive-grid" id="archiveGrid" aria-label="Journal archive"></section>
+
+      <div id="archiveEmpty" class="empty-state hidden">
+        <p>No journal pages match your filter yet.</p>
+        <button type="button" id="emptyWriteBtn" class="btn-primary">Write Today's Page</button>
+      </div>
+    </main>
+
+    <!-- VIEW 3: CUSTOMIZE DAILY QUESTIONS -->
+    <main id="view-questions" class="view-panel hidden">
+      <div class="day-hero">
+        <h1 class="script-heading">Daily Questions</h1>
+        <p class="view-subtitle">Shape the questions your journal asks you each day.</p>
+      </div>
+
+      <section class="manage-questions-grid" id="manageQuestionsGrid" aria-label="Manage daily questions"></section>
+
+      <form id="addQuestionForm" class="add-question-card surface-card tone-linen">
+        <span class="micro-label">Add a custom daily question</span>
+        <input
+          type="text"
+          id="newQuestionPrompt"
+          class="field-input"
+          placeholder="e.g. What gave me energy today?"
+          maxlength="200"
+          required
+        />
+        <input
+          type="text"
+          id="newQuestionHint"
+          class="field-input"
+          placeholder="Optional gentle subtitle or writing hint..."
+          maxlength="240"
+        />
+        <div class="add-question-row">
+          <select id="newQuestionTone" class="tone-select" aria-label="Card color tone">
+            <option value="">Auto alternating tone</option>
+            <option value="linen">Warm Linen</option>
+            <option value="sage">Banyan Sage</option>
+          </select>
+          <button type="submit" class="btn-primary">Add Question</button>
+        </div>
+      </form>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <span>@dailypijournal &middot; quiet daily reflections on raspberry pi</span>
+    </footer>
+  </div>
+
+  <!-- PIN Unlock Modal -->
+  <div id="pinModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+    <div class="modal-card">
+      <h2 id="pinModalTitle" class="modal-title">Unlock Private Page</h2>
+      <p class="modal-sub">Enter the PIN for this day's journal entry.</p>
+      <form id="pinUnlockForm">
+        <input
+          type="password"
+          id="pinModalInput"
+          class="field-input"
+          placeholder="Enter PIN"
+          inputmode="numeric"
+          required
+        />
+        <p id="pinModalError" class="modal-error hidden"></p>
+        <div class="modal-actions">
+          <button type="button" id="pinModalCancel" class="text-btn">Cancel</button>
+          <button type="submit" class="btn-primary">Unlock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
