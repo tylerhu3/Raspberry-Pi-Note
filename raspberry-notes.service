@@ -4,8 +4,8 @@ After=network.target
 
 [Service]
 Type=simple
-User=pi
-WorkingDirectory=/home/pi/raspberry-notes
+User=tyler
+WorkingDirectory=/home/tyler/Projects/Raspberry-Pi-Note
 Environment=RN_HOST=0.0.0.0
 Environment=RN_PORT=5050
 ExecStart=/usr/bin/python3 -m backend.server
