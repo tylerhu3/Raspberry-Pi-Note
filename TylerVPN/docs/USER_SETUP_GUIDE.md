@@ -52,11 +52,13 @@ Residential AT&T public IP addresses can change occasionally. If you want your V
 1. Install the official **WireGuard** app from the App Store or Google Play.
 2. On your Pi, create a client profile:
    ```bash
-   # Full tunnel (routes all internet + home LAN through your Pi):
+   # Full tunnel (routes all internet + home LAN + ad blocking through your Pi):
    sudo tylervpn add iphone
 
-   # OR split tunnel (only routes home LAN & Pi apps; faster normal browsing):
+   # OR split tunnel (routes home LAN + Pi apps + DNS ad blocking; faster normal browsing):
    sudo tylervpn add iphone-home --split
+
+   # Optional: add --no-adblock on any client to bypass ad blocking
    ```
 3. Open the **WireGuard** app → tap **`+`** → **Create from QR code** → scan the QR code printed in your terminal.
 4. Name the tunnel (e.g., `TylerVPN`) and toggle it **ON**!
@@ -81,6 +83,17 @@ Residential AT&T public IP addresses can change occasionally. If you want your V
    ```
    You should see a **`latest handshake`** (e.g., `5 seconds ago`) and bytes received/sent!
 4. Open `http://192.168.2.9:5050` (Raspberry Notes) or `http://192.168.2.9:5051` (Daily Pi Journal) on your phone over cellular — it should load right up.
+5. Verify ad blocking from your Pi:
+   ```bash
+   sudo tylervpn adblock status
+   sudo tylervpn adblock test doubleclick.net
+   ```
+   You should see **`BLOCKED (NXDOMAIN): doubleclick.net`**. If a legitimate site ever breaks, allow it anytime with `sudo tylervpn adblock allow <domain>`, or temporarily pause blocking with `sudo tylervpn adblock disable`.
+
+### Upgrading an Existing TylerVPN Install to Add Ad Blocking
+If you already ran `01-setup-server.sh` before ad blocking was added:
+1. Run `sudo ./scripts/04-adblock-setup.sh` on your Pi.
+2. On any **existing** phone/laptop WireGuard profile, edit the tunnel and change **DNS servers** to `10.66.66.1` (all newly created clients get this automatically).
 
 ### Troubleshooting
 Run the built-in self-check on the Pi:

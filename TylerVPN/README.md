@@ -1,6 +1,6 @@
 # TylerVPN
 
-A lightweight, native **WireGuard VPN** server and PiVPN-style management CLI (`tylervpn`) built for **Raspberry Pi 2** running **Raspbian 13 (Trixie)** with **NetworkManager**.
+A lightweight, native **WireGuard VPN** server with built-in **DNS ad blocking** and a PiVPN-style management CLI (`tylervpn`) built for **Raspberry Pi 2** running **Raspbian 13 (Trixie)** with **NetworkManager**.
 
 Designed to coexist cleanly alongside **Tailscale**, **Raspberry Notes** (`:5050`), and **Daily Pi Journal** (`:5051`) with zero external bloat.
 
@@ -12,13 +12,14 @@ Designed to coexist cleanly alongside **Tailscale**, **Raspberry Notes** (`:5050
 TylerVPN/
 ├── README.md                  # Quick start & CLI reference
 ├── .gitignore                 # Keeps keys & client configs out of Git
-├── config.env.example         # Optional settings (port, subnet, DNS, endpoint)
+├── config.env.example         # Optional settings (port, subnet, DNS, adblock, endpoint)
 ├── docs/
 │   └── USER_SETUP_GUIDE.md    # Easy checklist for AT&T router, DuckDNS & phone/laptop
 └── scripts/
-    ├── 01-setup-server.sh     # Automated, idempotent WireGuard server setup
+    ├── 01-setup-server.sh     # Automated, idempotent WireGuard + ad-block server setup
     ├── 02-static-ip.sh        # Optional: pin Pi LAN IP via NetworkManager (nmcli)
     ├── 03-ddns-setup.sh       # Optional: free DuckDNS auto-updater (systemd timer)
+    ├── 04-adblock-setup.sh    # Standalone/automatic dnsmasq ad-blocking setup
     ├── tylervpn.sh            # PiVPN-style CLI (installed to /usr/local/bin/tylervpn)
     └── deploy-to-pi.sh        # Syncs TylerVPN/ from your Mac to the Pi
 ```
@@ -63,14 +64,30 @@ Once `01-setup-server.sh` finishes, `tylervpn` is available from any directory:
 
 | Command | Description |
 | :--- | :--- |
-| `sudo tylervpn add <name>` | Add a full-tunnel client (routes all internet + home LAN) and print a QR code. |
-| `sudo tylervpn add <name> --split` | Add a split-tunnel client (only routes `10.66.66.0/24` + home LAN `192.168.2.0/24`). |
+| `sudo tylervpn add <name>` | Add a full-tunnel client (all internet + home LAN + ad blocking) and print a QR code. |
+| `sudo tylervpn add <name> --split` | Add a split-tunnel client (routes `10.66.66.0/24` + home LAN `192.168.2.0/24` + DNS ad blocking). |
+| `sudo tylervpn add <name> --no-adblock` | Add a client that bypasses ad blocking and uses upstream DNS directly. |
 | `sudo tylervpn qr <name>` | Re-display the QR code for an existing client. |
-| `sudo tylervpn list` | List all configured clients, their VPN IPs, and tunnel mode. |
+| `sudo tylervpn list` | List all configured clients, their VPN IPs, tunnel mode, and ad-block status. |
 | `sudo tylervpn revoke <name>` | Remove a client and hot-reload WireGuard without dropping other devices. |
 | `sudo tylervpn status` | Show `wg0` status, active peers, latest handshakes, and transfer stats. |
-| `sudo tylervpn doctor` | Run a full Pi-side diagnostic check (kernel module, IP forwarding, NAT, public IP). |
-| `sudo tylervpn uninstall` | Cleanly disable and remove TylerVPN from the Pi. |
+| `sudo tylervpn adblock status` | Show ad-blocking state, blocked domain count, and daily updater status. |
+| `sudo tylervpn adblock enable \| disable` | Toggle ad blocking on/off for all clients without dropping DNS. |
+| `sudo tylervpn adblock allow \| deny <domain>` | Add a domain to your custom allowlist or denylist (instant reload). |
+| `sudo tylervpn adblock update` | Immediately refresh blocklists from upstream sources. |
+| `sudo tylervpn adblock test <domain>` | Test whether a domain is currently blocked by TylerVPN DNS. |
+| `sudo tylervpn doctor` | Run a full Pi-side diagnostic check (WireGuard, IP forwarding, NAT, DNS ad block, public IP). |
+| `sudo tylervpn uninstall` | Cleanly disable and remove TylerVPN (including ad-blocking DNS) from the Pi. |
+
+---
+
+## Built-In Ad Blocking
+
+TylerVPN includes a lightweight, isolated **`dnsmasq-base`** DNS sinkhole (`tylervpn-dns.service`) enabled by default:
+- **Zero bloat & zero conflicts**: Listens strictly on `10.66.66.1:53` (`wg0` only) — never touches `/etc/resolv.conf`, NetworkManager, LAN DNS, or Tailscale MagicDNS.
+- **Auto-updated daily**: Pulls **HaGeZi Multi Light** (ads, trackers, telemetry, malware) via `tylervpn-adblock-update.timer` and validates before reloading.
+- **Instant pause/resume**: `sudo tylervpn adblock disable` pauses blocking while keeping DNS forwarding active so connected devices never lose internet.
+- **Already set up TylerVPN before?** Deploy the updated scripts and run `sudo ./scripts/04-adblock-setup.sh` on your Pi.
 
 ---
 
