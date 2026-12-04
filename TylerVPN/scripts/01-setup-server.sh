@@ -46,6 +46,9 @@ XRAY_PORT="443"
 XRAY_SERVER_NAME="www.microsoft.com"
 XRAY_DEST=""
 XRAY_FINGERPRINT="chrome"
+DASHBOARD_ENABLED="1"
+DASHBOARD_HOST="0.0.0.0"
+DASHBOARD_PORT="5052"
 
 if [[ -f "${RUNTIME_ENV}" ]]; then
   info "Loading existing runtime settings from ${RUNTIME_ENV}..."
@@ -181,12 +184,15 @@ XRAY_PORT="${XRAY_PORT}"
 XRAY_SERVER_NAME="${XRAY_SERVER_NAME}"
 XRAY_DEST="${XRAY_DEST}"
 XRAY_FINGERPRINT="${XRAY_FINGERPRINT}"
+DASHBOARD_ENABLED="${DASHBOARD_ENABLED}"
+DASHBOARD_HOST="${DASHBOARD_HOST}"
+DASHBOARD_PORT="${DASHBOARD_PORT}"
 PROJECT_DIR="${PROJECT_DIR}"
 EOF
 chmod 600 "${RUNTIME_ENV}"
 
 # 10. Install tylervpn CLI symlink
-chmod +x "${SCRIPT_DIR}/tylervpn.sh" "${SCRIPT_DIR}/04-adblock-setup.sh" "${SCRIPT_DIR}/05-xray-setup.sh"
+chmod +x "${SCRIPT_DIR}/tylervpn.sh" "${SCRIPT_DIR}/04-adblock-setup.sh" "${SCRIPT_DIR}/05-xray-setup.sh" "${SCRIPT_DIR}/06-dashboard-setup.sh"
 ln -sf "${SCRIPT_DIR}/tylervpn.sh" /usr/local/bin/tylervpn
 ok "Installed CLI command: /usr/local/bin/tylervpn"
 
@@ -212,7 +218,13 @@ if [[ "${XRAY_ENABLED}" == "1" ]]; then
   "${SCRIPT_DIR}/05-xray-setup.sh"
 fi
 
-# 14. Summary
+# 14. Optional: Set up constant-running Web Status & Setup Dashboard
+if [[ "${DASHBOARD_ENABLED}" == "1" ]]; then
+  info "Setting up TylerVPN Web Status & Setup Dashboard (port ${DASHBOARD_PORT})..."
+  "${SCRIPT_DIR}/06-dashboard-setup.sh"
+fi
+
+# 15. Summary
 PI_LAN_IP="$(ip -o -4 addr show dev "${WG_OUT_INTERFACE}" | awk '{print $4}' | cut -d/ -f1 | head -n1)"
 echo ""
 echo -e "${GREEN}==================================================================${NC}"
@@ -231,6 +243,9 @@ if [[ "${XRAY_ENABLED}" == "1" ]]; then
   echo "  Xray REALITY:  ENABLED (TCP port ${XRAY_PORT}, SNI: ${XRAY_SERVER_NAME})"
 else
   echo "  Xray REALITY:  DISABLED (enable anytime via sudo ${SCRIPT_DIR}/05-xray-setup.sh)"
+fi
+if [[ "${DASHBOARD_ENABLED}" == "1" ]]; then
+  echo "  Web Dashboard: http://${PI_LAN_IP:-<pi-ip>}:${DASHBOARD_PORT} (VPN: http://${WG_SERVER_IP}:${DASHBOARD_PORT})"
 fi
 echo ""
 echo "  Next steps:"

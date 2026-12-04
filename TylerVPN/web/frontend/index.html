@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TylerVPN — Status &amp; Setup Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <path d="m9 12 2 2 4-4"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title-row">
+              <h1>TylerVPN</h1>
+              <span id="overall-badge" class="pill pill-muted">Loading…</span>
+              <span id="demo-badge" class="pill pill-info hidden" title="Running with sample preview data">Demo Mode</span>
+            </div>
+            <p class="brand-subtitle" id="header-subtitle">Raspberry Pi WireGuard + AdBlock + Xray</p>
+          </div>
+        </div>
+      </div>
+
+      <nav class="tab-nav" aria-label="Dashboard sections">
+        <button class="tab-btn active" data-tab="status" id="tab-btn-status">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+          Live Status
+        </button>
+        <button class="tab-btn" data-tab="setup" id="tab-btn-setup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+          Easy Setup Guide
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <label class="auto-refresh-toggle" title="Auto-refresh every 10 seconds">
+          <input type="checkbox" id="auto-refresh-checkbox" checked />
+          <span>Auto (10s)</span>
+        </label>
+        <span id="last-updated" class="muted-small">—</span>
+        <button id="refresh-btn" class="btn btn-secondary btn-sm" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    <!-- Dynamic Alert Banner -->
+    <div id="alert-banner" class="alert-banner hidden" role="alert"></div>
+
+    <!-- ==================== TAB 1: LIVE STATUS ==================== -->
+    <main id="tab-status" class="tab-panel active">
+      <!-- Top KPI Cards -->
+      <section class="kpi-grid" aria-label="Key metrics">
+        <article class="card kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-label">WireGuard VPN</span>
+            <span id="kpi-wg-pill" class="pill pill-muted">—</span>
+          </div>
+          <div class="kpi-value" id="kpi-wg-peers">—</div>
+          <div class="kpi-meta" id="kpi-wg-meta">Waiting for data…</div>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Total VPN Traffic</span>
+            <span class="pill pill-neutral" id="kpi-iface-pill">wg0</span>
+          </div>
+          <div class="kpi-value" id="kpi-traffic-total">—</div>
+          <div class="kpi-meta" id="kpi-traffic-meta">↓ — &nbsp;•&nbsp; ↑ —</div>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-label">DNS Ad Blocking</span>
+            <span id="kpi-adblock-pill" class="pill pill-muted">—</span>
+          </div>
+          <div class="kpi-value" id="kpi-adblock-count">—</div>
+          <div class="kpi-meta" id="kpi-adblock-meta">HaGeZi DNS Sinkhole</div>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Xray (VLESS + REALITY)</span>
+            <span id="kpi-xray-pill" class="pill pill-muted">—</span>
+          </div>
+          <div class="kpi-value" id="kpi-xray-clients">—</div>
+          <div class="kpi-meta" id="kpi-xray-meta">TCP 443 • Censorship Fallback</div>
+        </article>
+      </section>
+
+      <!-- Connected Devices / WireGuard Peers -->
+      <section class="card section-card">
+        <div class="card-header">
+          <div>
+            <h2>WireGuard Devices</h2>
+            <p class="card-subtitle">Active connections and bandwidth usage across all configured profiles</p>
+          </div>
+          <div class="header-actions">
+            <span id="wg-endpoint-chip" class="mono-chip" title="WireGuard Endpoint">—</span>
+            <button class="btn btn-ghost btn-sm" id="jump-add-device" type="button">+ How to add a device</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="peers-table">
+            <thead>
+              <tr>
+                <th>Device</th>
+                <th>Status</th>
+                <th>VPN IP</th>
+                <th>Mode &amp; AdBlock</th>
+                <th>Last Handshake</th>
+                <th>Received / Sent</th>
+                <th>Remote Endpoint</th>
+              </tr>
+            </thead>
+            <tbody id="peers-tbody">
+              <tr><td colspan="7" class="empty-cell">Loading WireGuard peers…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Two-Column Detail Grid -->
+      <section class="detail-grid">
+        <!-- Left Column: AdBlock + Xray -->
+        <div class="detail-col">
+          <!-- AdBlock Card -->
+          <article class="card section-card">
+            <div class="card-header">
+              <div>
+                <h2>DNS Ad Blocking</h2>
+                <p class="card-subtitle">Isolated dnsmasq sinkhole bound strictly to VPN interface</p>
+              </div>
+              <span id="adblock-detail-pill" class="pill pill-muted">—</span>
+            </div>
+
+            <dl class="kv-grid" id="adblock-kv">
+              <div><dt>DNS Listener</dt><dd class="mono" id="ab-dns">—</dd></div>
+              <div><dt>Upstream DNS</dt><dd class="mono" id="ab-upstream">—</dd></div>
+              <div><dt>Blocked Domains</dt><dd id="ab-blocked">—</dd></div>
+              <div><dt>Custom Allow / Deny</dt><dd id="ab-custom">—</dd></div>
+              <div><dt>Auto-Updater</dt><dd id="ab-timer">—</dd></div>
+              <div><dt>Last Updated</dt><dd id="ab-updated">—</dd></div>
+            </dl>
+
+            <div class="divider"></div>
+
+            <div class="tester-box">
+              <label for="adblock-test-input" class="tester-label">Live Domain Block Tester</label>
+              <form id="adblock-test-form" class="tester-row">
+                <input
+                  type="text"
+                  id="adblock-test-input"
+                  placeholder="e.g. doubleclick.net"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button type="submit" class="btn btn-primary btn-sm" id="adblock-test-btn">Test DNS</button>
+              </form>
+              <div class="quick-chips">
+                <span class="muted-small">Try:</span>
+                <button type="button" class="chip-btn" data-test-domain="doubleclick.net">doubleclick.net</button>
+                <button type="button" class="chip-btn" data-test-domain="googlesyndication.com">googlesyndication.com</button>
+                <button type="button" class="chip-btn" data-test-domain="example.com">example.com</button>
+              </div>
+              <div id="adblock-test-result" class="test-result hidden"></div>
+            </div>
+          </article>
+
+          <!-- Xray Card -->
+          <article class="card section-card">
+            <div class="card-header">
+              <div>
+                <h2>Xray (VLESS + REALITY)</h2>
+                <p class="card-subtitle">TLS 1.3 camouflaged fallback for travel &amp; restrictive networks</p>
+              </div>
+              <span id="xray-detail-pill" class="pill pill-muted">—</span>
+            </div>
+
+            <dl class="kv-grid">
+              <div><dt>Endpoint</dt><dd class="mono" id="xr-endpoint">—</dd></div>
+              <div><dt>Camouflage SNI</dt><dd class="mono" id="xr-sni">—</dd></div>
+              <div><dt>uTLS Fingerprint</dt><dd class="mono" id="xr-fp">—</dd></div>
+              <div><dt>Xray Version</dt><dd class="mono small-text" id="xr-version">—</dd></div>
+            </dl>
+
+            <div class="xray-clients-wrap">
+              <div class="sub-label">Configured Xray Clients</div>
+              <div id="xray-clients-list" class="client-chips">
+                <span class="muted-small">Loading…</span>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Right Column: Diagnostics + Pi Vitals + Pi Apps -->
+        <div class="detail-col">
+          <!-- Diagnostics Card -->
+          <article class="card section-card">
+            <div class="card-header">
+              <div>
+                <h2>Pi Health Diagnostics</h2>
+                <p class="card-subtitle">Live equivalent of <code class="inline-code">sudo tylervpn doctor</code></p>
+              </div>
+              <span id="diag-summary-pill" class="pill pill-muted">—</span>
+            </div>
+            <ul class="diag-list" id="diag-list">
+              <li class="muted-small">Running checks…</li>
+            </ul>
+          </article>
+
+          <!-- Network & Raspberry Pi Vitals -->
+          <article class="card section-card">
+            <div class="card-header">
+              <div>
+                <h2>Raspberry Pi &amp; Network</h2>
+                <p class="card-subtitle">Live host vitals and network routing details</p>
+              </div>
+              <span id="tailscale-pill" class="pill pill-neutral hidden">Tailscale Active</span>
+            </div>
+
+            <dl class="kv-grid">
+              <div><dt>Hostname</dt><dd class="mono" id="net-hostname">—</dd></div>
+              <div><dt>Pi LAN IP</dt><dd class="mono" id="net-lan-ip">—</dd></div>
+              <div><dt>Router Gateway</dt><dd class="mono" id="net-router-ip">—</dd></div>
+              <div><dt>Public IP</dt><dd class="mono" id="net-public-ip">—</dd></div>
+              <div><dt>DuckDNS Timer</dt><dd id="net-ddns">—</dd></div>
+              <div><dt>Pi Uptime</dt><dd id="sys-uptime">—</dd></div>
+              <div><dt>CPU Temp</dt><dd id="sys-temp">—</dd></div>
+              <div><dt>Load Avg (1/5/15m)</dt><dd class="mono" id="sys-load">—</dd></div>
+            </dl>
+
+            <div class="meter-row">
+              <div class="meter-label">
+                <span>Memory Usage</span>
+                <span id="sys-mem-text" class="mono small-text">—</span>
+              </div>
+              <div class="meter-track">
+                <div class="meter-fill" id="sys-mem-bar" style="width: 0%"></div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Pi Apps Quick Access -->
+          <article class="card section-card">
+            <div class="card-header">
+              <div>
+                <h2>Your Pi Apps Over VPN</h2>
+                <p class="card-subtitle">Accessible from anywhere once TylerVPN is toggled ON</p>
+              </div>
+            </div>
+            <div class="apps-grid" id="pi-apps-grid">
+              <!-- Populated by JS -->
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== TAB 2: EASY SETUP GUIDE ==================== -->
+    <main id="tab-setup" class="tab-panel">
+      <!-- Auto-detected values banner -->
+      <section class="card section-card setup-hero">
+        <div class="card-header">
+          <div>
+            <h2>Your Live Network Details</h2>
+            <p class="card-subtitle">Auto-detected from this Raspberry Pi — every instruction below is pre-filled for you.</p>
+          </div>
+          <button id="reset-progress-btn" class="btn btn-ghost btn-sm" type="button">Reset Checklist</button>
+        </div>
+        <div class="detected-grid" id="detected-network-grid">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- Step 1: Router Port Forwarding -->
+      <section class="card section-card setup-step" data-step-id="step-router">
+        <div class="step-header">
+          <label class="step-check">
+            <input type="checkbox" class="step-checkbox" data-step="step-router" />
+            <span class="step-num">1</span>
+            <div>
+              <h3>Forward UDP Port <span class="dyn-wg-port">51820</span> on Your Router</h3>
+              <p class="card-subtitle">Takes ~2 minutes • Lets your phone/laptop reach your Pi from outside your home Wi-Fi</p>
+            </div>
+          </label>
+        </div>
+        <div class="step-body">
+          <ol class="instruction-list">
+            <li>Open your router admin page on home Wi-Fi: <a class="link-highlight dyn-router-link" href="http://192.168.2.254" target="_blank" rel="noopener">http://192.168.2.254</a></li>
+            <li>Go to <strong>Firewall → NAT/Gaming</strong> (enter the 10-digit <em>Device Access Code</em> printed on your AT&amp;T gateway sticker if prompted).</li>
+            <li>Click <strong>Custom Services</strong> and add:
+              <div class="mini-spec-grid">
+                <div><span>Service Name</span><strong>TylerVPN</strong></div>
+                <div><span>Global Port Range</span><strong class="mono"><span class="dyn-wg-port">51820</span> - <span class="dyn-wg-port">51820</span></strong></div>
+                <div><span>Base Host Port</span><strong class="mono dyn-wg-port">51820</strong></div>
+                <div><span>Protocol</span><strong>UDP</strong></div>
+              </div>
+              Click <strong>Add</strong>, then <strong>Return to NAT/Gaming</strong>.
+            </li>
+            <li>Under <strong>Select a Service</strong> choose <strong>TylerVPN</strong>, under <strong>Needed by Device</strong> choose <strong class="mono dyn-hostname">tylerspie</strong> (<strong class="mono dyn-lan-ip">192.168.2.9</strong>), then click <strong>Add → Save</strong>.</li>
+          </ol>
+
+          <div class="tip-box">
+            <strong>Keep your Pi's local IP fixed (recommended):</strong> In your AT&amp;T router go to <strong>Home Network → IP Allocation</strong> → find <strong class="mono dyn-hostname">tylerspie</strong> → click <strong>Allocate</strong>. Or run on the Pi:
+            <div class="code-row">
+              <code>sudo ./scripts/02-static-ip.sh</code>
+              <button class="btn-copy" data-copy="sudo ./scripts/02-static-ip.sh" type="button">Copy</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 2: Optional DuckDNS -->
+      <section class="card section-card setup-step" data-step-id="step-ddns">
+        <div class="step-header">
+          <label class="step-check">
+            <input type="checkbox" class="step-checkbox" data-step="step-ddns" />
+            <span class="step-num">2</span>
+            <div>
+              <h3>Set Up Free Dynamic DNS with DuckDNS <span class="badge-opt">Optional</span></h3>
+              <p class="card-subtitle">Takes ~2 minutes • Keeps your VPN working automatically if your ISP changes your home IP</p>
+            </div>
+          </label>
+        </div>
+        <div class="step-body">
+          <ol class="instruction-list">
+            <li>Visit <a class="link-highlight" href="https://www.duckdns.org" target="_blank" rel="noopener">duckdns.org</a> and sign in (Google, GitHub, etc.).</li>
+            <li>Pick a subdomain (e.g., <code>tylerhome</code>) and click <strong>add domain</strong>. Copy your <strong>token</strong> from the top of the page.</li>
+            <li>Run the interactive DuckDNS helper on your Pi and paste your subdomain &amp; token:
+              <div class="code-row">
+                <code>sudo ~/Projects/Raspberry-Pi-Note/TylerVPN/scripts/03-ddns-setup.sh</code>
+                <button class="btn-copy" data-copy="sudo ~/Projects/Raspberry-Pi-Note/TylerVPN/scripts/03-ddns-setup.sh" type="button">Copy</button>
+              </div>
+            </li>
+          </ol>
+          <p class="muted-small">Skip this step if you'd like to start immediately using your current public IP (<span class="mono dyn-public-ip">—</span>).</p>
+        </div>
+      </section>
+
+      <!-- Step 3: Connect Your Device -->
+      <section class="card section-card setup-step" data-step-id="step-device">
+        <div class="step-header">
+          <label class="step-check">
+            <input type="checkbox" class="step-checkbox" data-step="step-device" />
+            <span class="step-num">3</span>
+            <div>
+              <h3>Connect Your Phone, Tablet, or Laptop</h3>
+              <p class="card-subtitle">Takes ~1 minute • Pick your device below for tailored copy-paste commands</p>
+            </div>
+          </label>
+        </div>
+        <div class="step-body">
+          <!-- Interactive Command Builder -->
+          <div class="builder-bar">
+            <div class="builder-field">
+              <label for="device-name-input">Device Profile Name</label>
+              <input type="text" id="device-name-input" value="iphone" maxlength="32" spellcheck="false" />
+            </div>
+            <div class="builder-field">
+              <label for="tunnel-mode-select">Tunnel Mode (WireGuard)</label>
+              <select id="tunnel-mode-select">
+                <option value="full">Full Tunnel (All internet + Home LAN + AdBlock)</option>
+                <option value="split">Split Tunnel (Home LAN + Pi Apps + AdBlock only)</option>
+                <option value="noadblock">Full Tunnel (No AdBlock)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="device-tabs" role="tablist">
+            <button class="device-tab active" data-device="ios" type="button">iPhone / iPad</button>
+            <button class="device-tab" data-device="android" type="button">Android</button>
+            <button class="device-tab" data-device="macos" type="button">macOS</button>
+            <button class="device-tab" data-device="windows" type="button">Windows</button>
+            <button class="device-tab" data-device="xray" type="button">Travel / Restrictive (Xray)</button>
+          </div>
+
+          <div id="device-instructions" class="device-panel">
+            <!-- Dynamically rendered by app.js -->
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 4: Verify Connection -->
+      <section class="card section-card setup-step" data-step-id="step-verify">
+        <div class="step-header">
+          <label class="step-check">
+            <input type="checkbox" class="step-checkbox" data-step="step-verify" />
+            <span class="step-num">4</span>
+            <div>
+              <h3>Quick Verification Test</h3>
+              <p class="card-subtitle">Confirm remote traffic, Pi apps, and ad blocking work over cellular</p>
+            </div>
+          </label>
+        </div>
+        <div class="step-body">
+          <ol class="instruction-list">
+            <li>Turn <strong>OFF Wi-Fi</strong> on your phone (use 5G/LTE cellular) and toggle <strong>TylerVPN ON</strong>.</li>
+            <li>Switch back to the <strong>Live Status</strong> tab on this dashboard — your device should show a green <strong>Online</strong> badge with a fresh handshake and growing traffic counters.</li>
+            <li>Open Raspberry Notes at <code class="inline-code dyn-notes-vpn">http://10.66.66.1:5050</code> or Daily Pi Journal at <code class="inline-code dyn-journal-vpn">http://10.66.66.1:5051</code> over cellular.</li>
+            <li>Use the <strong>Live Domain Block Tester</strong> on the Status tab with <code class="inline-code">doubleclick.net</code> — it should report <strong>BLOCKED (NXDOMAIN)</strong>.</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- CLI Cheat Sheet -->
+      <section class="card section-card">
+        <div class="card-header">
+          <div>
+            <h2>Common <code class="inline-code">tylervpn</code> CLI Commands</h2>
+            <p class="card-subtitle">Run over SSH on your Raspberry Pi (<code class="inline-code">ssh tyler@<span class="dyn-lan-ip">192.168.2.9</span></code>)</p>
+          </div>
+        </div>
+        <div class="cheat-grid" id="cli-cheat-grid">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>TylerVPN Dashboard • Read-only status monitor (private keys are never exposed)</span>
+      <span id="footer-server-info">Port 5052</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

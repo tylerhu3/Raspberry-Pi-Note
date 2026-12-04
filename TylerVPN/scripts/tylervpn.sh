@@ -48,6 +48,8 @@ load_env() {
   XRAY_CLIENTS="${XRAY_DIR}/clients.tsv"
   XRAY_BIN="/usr/local/bin/xray"
   XRAY_SERVICE="tylervpn-xray.service"
+  DASHBOARD_PORT="${DASHBOARD_PORT:-5052}"
+  DASHBOARD_SERVICE="tylervpn-dashboard.service"
 }
 
 validate_domain() {
@@ -431,7 +433,17 @@ cmd_doctor() {
     fi
   fi
 
-  # 9. Tailscale coexistence note
+  # 9. Web Status Dashboard check
+  if systemctl list-unit-files | grep -q "^${DASHBOARD_SERVICE}"; then
+    if systemctl is-active --quiet "${DASHBOARD_SERVICE}"; then
+      ok "Web Status Dashboard (${DASHBOARD_SERVICE}) is active on TCP port ${DASHBOARD_PORT}."
+    else
+      warn "Web Status Dashboard (${DASHBOARD_SERVICE}) is NOT active."
+      issues=$((issues + 1))
+    fi
+  fi
+
+  # 10. Tailscale coexistence note
   if ip link show tailscale0 >/dev/null 2>&1; then
     ok "Tailscale (tailscale0) detected and coexisting cleanly."
   fi
@@ -484,6 +496,12 @@ cmd_uninstall() {
     rm -f "/etc/systemd/system/${XRAY_SERVICE}"
   fi
   rm -f "${XRAY_BIN}"
+
+  if systemctl list-unit-files | grep -q "^${DASHBOARD_SERVICE}"; then
+    systemctl disable --now "${DASHBOARD_SERVICE}" 2>/dev/null || true
+    rm -f "/etc/systemd/system/${DASHBOARD_SERVICE}"
+  fi
+  rm -f /etc/update-motd.d/95-tylervpn-dashboard
 
   rm -rf /etc/tylervpn
   systemctl daemon-reload
@@ -909,6 +927,50 @@ EOF
   esac
 }
 
+cmd_dashboard() {
+  local action="${1:-status}"
+  shift || true
+
+  case "${action}" in
+    status)
+      require_root "dashboard status"
+      load_env
+      local svc_state lan_ip
+      svc_state="$(systemctl is-active "${DASHBOARD_SERVICE}" 2>/dev/null || echo inactive)"
+      lan_ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="src") {print $(i+1); exit}}' || true)"
+      echo -e "${BOLD}=== TylerVPN Web Dashboard ===${NC}"
+      echo "  Service:  ${DASHBOARD_SERVICE} (${svc_state})"
+      echo "  Port:     TCP ${DASHBOARD_PORT}"
+      echo "  LAN URL:  http://${lan_ip:-<pi-lan-ip>}:${DASHBOARD_PORT}"
+      echo "  VPN URL:  http://${WG_SERVER_IP}:${DASHBOARD_PORT}"
+      ;;
+    start|stop|restart)
+      require_root "dashboard ${action}"
+      load_env
+      systemctl "${action}" "${DASHBOARD_SERVICE}"
+      ok "Executed '${action}' on ${DASHBOARD_SERVICE}."
+      ;;
+    logs)
+      require_root "dashboard logs"
+      load_env
+      journalctl -u "${DASHBOARD_SERVICE}" -n 50 --no-pager
+      ;;
+    help|-h|--help)
+      cat <<EOF
+TylerVPN Web Dashboard Commands:
+  sudo tylervpn dashboard status   Show dashboard service state & URLs
+  sudo tylervpn dashboard start    Start the web dashboard service
+  sudo tylervpn dashboard stop     Stop the web dashboard service
+  sudo tylervpn dashboard restart  Restart the web dashboard service
+  sudo tylervpn dashboard logs     Show recent dashboard logs
+EOF
+      ;;
+    *)
+      error "Unknown dashboard action '${action}'. Run 'tylervpn dashboard help' for usage."
+      ;;
+  esac
+}
+
 cmd_help() {
   cat <<EOF
 TylerVPN — Native WireGuard + Xray (VLESS + REALITY) Manager
@@ -924,6 +986,7 @@ Usage:
   sudo tylervpn status                 Show WireGuard interface & active peers
   sudo tylervpn adblock <action>       Manage DNS ad blocking (run 'tylervpn adblock help')
   sudo tylervpn xray <action>          Manage Xray VLESS+REALITY (run 'tylervpn xray help')
+  sudo tylervpn dashboard <action>     Manage Web Status & Setup Dashboard (port 5052)
   sudo tylervpn doctor                 Run Pi-side health & network diagnostics
   sudo tylervpn uninstall              Cleanly remove TylerVPN from this Pi
   tylervpn help                        Show this help message
@@ -941,6 +1004,7 @@ case "${SUBCMD}" in
   status)    cmd_status "$@" ;;
   adblock)   cmd_adblock "$@" ;;
   xray)      cmd_xray "$@" ;;
+  dashboard) cmd_dashboard "$@" ;;
   doctor)    cmd_doctor "$@" ;;
   uninstall) cmd_uninstall "$@" ;;
   help|-h|--help) cmd_help ;;

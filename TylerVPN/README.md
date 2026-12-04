@@ -15,12 +15,19 @@ TylerVPN/
 ├── config.env.example         # Optional settings (port, subnet, DNS, adblock, endpoint)
 ├── docs/
 │   └── USER_SETUP_GUIDE.md    # Easy checklist for AT&T router, DuckDNS & phone/laptop
+├── web/                       # Constant-running Web Status & Setup Dashboard (:5052)
+│   ├── backend/               # Zero-dependency Python 3 status collector & HTTP server
+│   ├── frontend/              # Live status UI + interactive Easy Setup Guide
+│   ├── tests/                 # Automated unit & API tests
+│   └── start.sh               # Quick local launcher (supports --demo)
+├── tylervpn-dashboard.service # Reference systemd unit for the web dashboard
 └── scripts/
-    ├── 01-setup-server.sh     # Automated, idempotent WireGuard + ad-block + Xray server setup
+    ├── 01-setup-server.sh     # Automated, idempotent WireGuard + ad-block + Xray + dashboard setup
     ├── 02-static-ip.sh        # Optional: pin Pi LAN IP via NetworkManager (nmcli)
     ├── 03-ddns-setup.sh       # Optional: free DuckDNS auto-updater (systemd timer)
     ├── 04-adblock-setup.sh    # Standalone/automatic dnsmasq ad-blocking setup
     ├── 05-xray-setup.sh       # Standalone/automatic Xray (VLESS + REALITY) setup
+    ├── 06-dashboard-setup.sh  # Standalone/automatic systemd web dashboard setup (:5052)
     ├── tylervpn.sh            # PiVPN-style CLI (installed to /usr/local/bin/tylervpn)
     └── deploy-to-pi.sh        # Syncs TylerVPN/ from your Mac to the Pi
 ```
@@ -81,7 +88,8 @@ Once `01-setup-server.sh` finishes, `tylervpn` is available from any directory:
 | `sudo tylervpn xray qr \| link <name>` | Re-display the QR code or raw `vless://` URI for an existing Xray client. |
 | `sudo tylervpn xray list \| revoke <name>` | List or revoke Xray clients and reload `tylervpn-xray.service`. |
 | `sudo tylervpn xray status \| restart` | Show Xray service status/port/SNI or validate & restart Xray. |
-| `sudo tylervpn doctor` | Run a full Pi-side diagnostic check (WireGuard, IP forwarding, NAT, DNS ad block, Xray, public IP). |
+| `sudo tylervpn dashboard status \| restart \| logs` | Check Web Dashboard URLs/service state, restart it, or view logs. |
+| `sudo tylervpn doctor` | Run a full Pi-side diagnostic check (WireGuard, IP forwarding, NAT, DNS ad block, Xray, Web Dashboard, public IP). |
 | `sudo tylervpn uninstall` | Cleanly disable and remove TylerVPN (including ad-blocking DNS and Xray) from the Pi. |
 
 ---
@@ -105,9 +113,22 @@ TylerVPN also includes an idempotent **Xray-core (VLESS + REALITY + `xtls-rprx-v
 
 ---
 
+## Constant-Running Web Status & Setup Dashboard (`:5052`)
+
+TylerVPN includes a lightweight, read-only web dashboard (`tylervpn-dashboard.service`) built with Python 3 stdlib (zero pip dependencies) that runs continuously alongside Raspberry Notes (`:5050`) and Daily Pi Journal (`:5051`):
+- **Live Status**: WireGuard health & active peers (online/idle state, handshakes, RX/TX bandwidth), DNS Ad Blocking stats + live domain block tester, Xray (VLESS + REALITY) status & clients, Pi-side `doctor` diagnostics, and Pi vitals (uptime, CPU temp, RAM, load).
+- **Easy Setup Guide**: Auto-fills your Pi's live Router IP, LAN IP, Hostname, Public IP/Endpoint, and ports into an interactive step-by-step checklist with an OS-specific command builder and one-click copy buttons.
+- **Read-only & private**: Never exposes WireGuard private keys, preshared keys, or full Xray UUIDs.
+- **Auto-advertised on login**: Installs a lightweight MOTD hook (`/etc/update-motd.d/95-tylervpn-dashboard`) so every new SSH or console session on the Pi 2 displays the live dashboard URLs and WireGuard status.
+- **Already set up TylerVPN before?** Deploy the updated folder and run `sudo ./scripts/06-dashboard-setup.sh` on your Pi.
+- **Preview locally on your Mac**: Run `./web/start.sh --demo` and open `http://localhost:5052`.
+
+---
+
 ## Accessing Your Pi Apps Over VPN
 
 Once connected to TylerVPN from anywhere in the world:
 - **Raspberry Notes**: `http://192.168.2.9:5050` (or `http://10.66.66.1:5050`)
 - **Daily Pi Journal**: `http://192.168.2.9:5051` (or `http://10.66.66.1:5051`)
+- **TylerVPN Dashboard**: `http://192.168.2.9:5052` (or `http://10.66.66.1:5052`)
 - **SSH**: `ssh tyler@10.66.66.1`
