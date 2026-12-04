@@ -5,11 +5,33 @@ Only **3 quick steps** need your hands-on input.
 
 ---
 
-## Step 1: Forward UDP Port `51820` on Your AT&T Router (~2 min)
+## Before You Start: Find Your Current IPs
 
-Your AT&T gateway (`192.168.2.254`) needs to forward incoming WireGuard traffic to your Pi (`192.168.2.9`).
+IP addresses can change across routers, subnets, or DHCP leases. Run these commands on your Raspberry Pi to get the exact values for your network:
 
-1. Open **`http://192.168.2.254`** in a browser on your home Wi-Fi.
+```bash
+# 1. Router / Gateway IP (<ROUTER_IP>) — e.g., 192.168.1.254
+ip -4 route show default | awk '/default/ {print $3; exit}'
+
+# 2. Pi's Local LAN IP (<PI_LAN_IP>) — works for both Wi-Fi and Ethernet
+ip -4 route get 1.1.1.1 | awk '{for (i=1;i<=NF;i++) if ($i=="src") {print $(i+1); exit}}'
+
+# 3. Pi's Hostname (<PI_HOSTNAME>) — how it appears in your router's device list
+hostname
+
+# 4. Current Public IP (optional — what remote clients connect to if not using DuckDNS)
+curl -4 -s https://api.ipify.org && echo
+```
+
+*(Tip: `sudo ./scripts/01-setup-server.sh` also prints your detected Pi LAN IP and VPN endpoint in its summary, and `sudo tylervpn doctor` shows your live public IP anytime.)*
+
+---
+
+## Step 1: Forward UDP Port `51820` on Your Router (~2 min)
+
+Your router (`<ROUTER_IP>`) needs to forward incoming WireGuard traffic to your Pi (`<PI_LAN_IP>`). The steps below use **AT&T gateway** menu names (other routers use similar *Port Forwarding* / *Virtual Servers* menus):
+
+1. Open **`http://<ROUTER_IP>`** in a browser on your home Wi-Fi.
 2. Click **Firewall** → **NAT/Gaming**.
    - When prompted for the **Device Access Code**, enter the 10-digit code printed on the sticker on the side/back of your AT&T gateway.
 3. Click **Custom Services**:
@@ -19,13 +41,13 @@ Your AT&T gateway (`192.168.2.254`) needs to forward incoming WireGuard traffic 
    - **Protocol**: `UDP`
    - Click **Add**, then click **Return to NAT/Gaming**.
 4. Under **Select a Service**, choose **`TylerVPN`**.
-5. Under **Needed by Device**, choose **`TylersPie`** (`192.168.2.9`).
+5. Under **Needed by Device**, choose your Pi (**`<PI_HOSTNAME>`** / **`<PI_LAN_IP>`**).
 6. Click **Add**, then **Save**.
 
 ### Keep Your Pi's Local IP Fixed (Recommended)
 So your port forward never breaks after a reboot, pick **one** of these:
-- **Option A (Easiest — in AT&T router UI)**: Go to **Home Network** → **IP Allocation** → find **`TylersPie`** → click **Allocate** (sets a permanent DHCP reservation for `192.168.2.9`).
-- **Option B (On the Pi via NetworkManager)**: Run `sudo ./scripts/02-static-ip.sh` and press Enter to confirm `192.168.2.9/24`.
+- **Option A (Easiest — in AT&T router UI)**: Go to **Home Network** → **IP Allocation** → find **`<PI_HOSTNAME>`** → click **Allocate** (sets a permanent DHCP reservation for `<PI_LAN_IP>`).
+- **Option B (On the Pi via NetworkManager)**: Run `sudo ./scripts/02-static-ip.sh`. It auto-detects your current interface, `<PI_LAN_IP>`, and `<ROUTER_IP>` — just press Enter to confirm.
 
 ---
 
@@ -82,7 +104,7 @@ Residential AT&T public IP addresses can change occasionally. If you want your V
    sudo tylervpn status
    ```
    You should see a **`latest handshake`** (e.g., `5 seconds ago`) and bytes received/sent!
-4. Open `http://192.168.2.9:5050` (Raspberry Notes) or `http://192.168.2.9:5051` (Daily Pi Journal) on your phone over cellular — it should load right up.
+4. Open **`http://10.66.66.1:5050`** (or `http://<PI_LAN_IP>:5050`) for Raspberry Notes, or **`http://10.66.66.1:5051`** (or `http://<PI_LAN_IP>:5051`) for Daily Pi Journal on your phone over cellular — it should load right up. *(Using the Pi's fixed VPN IP `10.66.66.1` works even if your home LAN IP changes.)*
 5. Verify ad blocking from your Pi:
    ```bash
    sudo tylervpn adblock status
@@ -93,7 +115,7 @@ Residential AT&T public IP addresses can change occasionally. If you want your V
 ### Upgrading an Existing TylerVPN Install to Add Ad Blocking
 If you already ran `01-setup-server.sh` before ad blocking was added:
 1. Run `sudo ./scripts/04-adblock-setup.sh` on your Pi.
-2. On any **existing** phone/laptop WireGuard profile, edit the tunnel and change **DNS servers** to `10.66.66.1` (all newly created clients get this automatically).
+2. On any **existing** phone/laptop WireGuard profile, edit the tunnel and change **DNS servers** to `10.66.66.1` (or your custom `WG_SERVER_IP` from `/etc/wireguard/tylervpn.env`; all newly created clients get this automatically).
 
 ### Troubleshooting
 Run the built-in self-check on the Pi:
@@ -101,5 +123,9 @@ Run the built-in self-check on the Pi:
 sudo tylervpn doctor
 ```
 If all Pi checks are green but cellular still can't handshake:
-- Double-check AT&T NAT/Gaming is forwarding **UDP** (not TCP) port `51820` to `192.168.2.9`.
-- Verify your Pi's current IP (`ip -4 addr show wlan0`) still matches the router's port-forward target.
+- Double-check your router's port forwarding rule forwards **UDP** (not TCP) port `51820` to your Pi's current `<PI_LAN_IP>`.
+- Verify your Pi's current LAN IP still matches the router's port-forward target:
+  ```bash
+  ip -4 route get 1.1.1.1 | awk '{for (i=1;i<=NF;i++) if ($i=="src") {print $(i+1); exit}}'
+  ```
+- If you are not using DuckDNS, verify your public IP hasn't changed (`curl -4 -s https://api.ipify.org`) compared to the endpoint shown in `sudo tylervpn status`.
