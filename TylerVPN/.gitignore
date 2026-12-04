@@ -1,0 +1,7 @@
+# Never commit local overrides, private keys, or generated client configs
+config.env
+*.key
+*.pub
+*.conf
+clients/
+.DS_Store
