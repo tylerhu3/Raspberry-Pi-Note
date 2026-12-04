@@ -41,6 +41,13 @@ load_env() {
   ADBLOCK_ENABLED_DIR="${ADBLOCK_DIR}/enabled.d"
   ADBLOCK_DNSMASQ_CONF="/etc/tylervpn/dnsmasq.conf"
   ADBLOCK_UPDATER="/usr/local/bin/tylervpn-adblock-update"
+  XRAY_ENABLED="${XRAY_ENABLED:-0}"
+  XRAY_DIR="/etc/tylervpn/xray"
+  XRAY_ENV="${XRAY_DIR}/xray.env"
+  XRAY_CONF="${XRAY_DIR}/config.json"
+  XRAY_CLIENTS="${XRAY_DIR}/clients.tsv"
+  XRAY_BIN="/usr/local/bin/xray"
+  XRAY_SERVICE="tylervpn-xray.service"
 }
 
 validate_domain() {
@@ -390,14 +397,52 @@ cmd_doctor() {
     fi
   fi
 
-  # 8. Tailscale coexistence note
+  # 8. Xray (VLESS + REALITY) checks
+  if [[ -f "${XRAY_CONF}" || "${XRAY_ENABLED}" == "1" ]]; then
+    if [[ -f "${XRAY_ENV}" ]]; then
+      # shellcheck disable=SC1090
+      source "${XRAY_ENV}"
+    fi
+    local xport="${XRAY_PORT:-443}"
+
+    if systemctl is-active --quiet "${XRAY_SERVICE}"; then
+      ok "Xray VLESS+REALITY service (${XRAY_SERVICE}) is active."
+    else
+      warn "Xray VLESS+REALITY service (${XRAY_SERVICE}) is NOT active."
+      issues=$((issues + 1))
+    fi
+
+    if ss -tlnp | grep -qE ":${xport}\b"; then
+      ok "Xray is listening on TCP port ${xport}."
+    else
+      warn "Nothing is listening on TCP port ${xport}."
+      issues=$((issues + 1))
+    fi
+
+    if [[ -x "${XRAY_BIN}" && -f "${XRAY_CONF}" ]]; then
+      if "${XRAY_BIN}" run -test -config "${XRAY_CONF}" >/dev/null 2>&1; then
+        local xcount
+        xcount="$(grep -cE '\S' "${XRAY_CLIENTS}" 2>/dev/null || echo 0)"
+        ok "Xray config valid (${xcount} client(s) configured)."
+      else
+        warn "Xray config test failed! Check ${XRAY_CONF}."
+        issues=$((issues + 1))
+      fi
+    fi
+  fi
+
+  # 9. Tailscale coexistence note
   if ip link show tailscale0 >/dev/null 2>&1; then
     ok "Tailscale (tailscale0) detected and coexisting cleanly."
   fi
 
   echo ""
   if [[ "${issues}" -eq 0 ]]; then
-    ok "All Pi-side checks passed! If remote clients still can't connect, double-check UDP ${WG_PORT} port forwarding on your router (192.168.2.254)."
+    if [[ -f "${XRAY_CONF}" ]]; then
+      ok "All Pi-side checks passed! Make sure UDP ${WG_PORT} (WireGuard) and TCP ${XRAY_PORT:-443} (Xray) are forwarded on your router."
+    else
+      ok "All Pi-side checks passed! If remote clients still can't connect, double-check UDP ${WG_PORT} port forwarding on your router (192.168.2.254)."
+    fi
   else
     warn "Found ${issues} issue(s) above."
   fi
@@ -433,6 +478,12 @@ cmd_uninstall() {
     systemctl disable --now tylervpn-adblock-update.timer 2>/dev/null || true
     rm -f /etc/systemd/system/tylervpn-adblock-update.timer /etc/systemd/system/tylervpn-adblock-update.service /usr/local/bin/tylervpn-adblock-update
   fi
+
+  if systemctl list-unit-files | grep -q "^${XRAY_SERVICE}"; then
+    systemctl disable --now "${XRAY_SERVICE}" 2>/dev/null || true
+    rm -f "/etc/systemd/system/${XRAY_SERVICE}"
+  fi
+  rm -f "${XRAY_BIN}"
 
   rm -rf /etc/tylervpn
   systemctl daemon-reload
@@ -653,20 +704,226 @@ EOF
   esac
 }
 
+xray_require_installed() {
+  if [[ ! -f "${XRAY_ENV}" || ! -f "${XRAY_CONF}" || ! -x "${XRAY_BIN}" ]]; then
+    error "Xray (VLESS + REALITY) is not installed yet. Run: sudo ${PROJECT_DIR}/scripts/05-xray-setup.sh"
+  fi
+  # shellcheck disable=SC1090
+  source "${XRAY_ENV}"
+}
+
+xray_sync_and_reload() {
+  local clients_json="[]"
+  if [[ -s "${XRAY_CLIENTS}" ]]; then
+    clients_json="$(jq -Rn '[inputs | select(length > 0) | split("\t") | {id: .[1], flow: "xtls-rprx-vision", email: .[0]}]' "${XRAY_CLIENTS}")"
+  fi
+
+  local tmp_conf
+  tmp_conf="$(mktemp)"
+  jq --argjson clients "${clients_json}" '.inbounds[0].settings.clients = $clients' "${XRAY_CONF}" > "${tmp_conf}"
+
+  if ! "${XRAY_BIN}" run -test -config "${tmp_conf}" >/dev/null 2>&1; then
+    "${XRAY_BIN}" run -test -config "${tmp_conf}" >&2 || true
+    rm -f "${tmp_conf}"
+    error "Xray config validation failed; keeping existing config."
+  fi
+
+  chmod 600 "${tmp_conf}"
+  mv "${tmp_conf}" "${XRAY_CONF}"
+  systemctl restart "${XRAY_SERVICE}"
+}
+
+xray_build_uri() {
+  local name="$1"
+  local uuid="$2"
+  local fp="${XRAY_FINGERPRINT:-chrome}"
+  printf 'vless://%s@%s:%s?encryption=none&flow=xtls-rprx-vision&security=reality&sni=%s&fp=%s&pbk=%s&sid=%s&type=tcp&headerType=none#TylerVPN-%s\n' \
+    "${uuid}" "${WG_ENDPOINT}" "${XRAY_PORT}" "${XRAY_SERVER_NAME}" "${fp}" "${XRAY_PUBLIC_KEY}" "${XRAY_SHORT_ID}" "${name}"
+}
+
+cmd_xray() {
+  local action="${1:-status}"
+  shift || true
+
+  case "${action}" in
+    add)
+      require_root "xray add $*"
+      load_env
+      xray_require_installed
+
+      local name="${1:-}"
+      if [[ -z "${name}" ]]; then
+        read -r -p "Enter a name for the new Xray device (e.g., iphone, macbook): " name
+      fi
+      validate_name "${name}"
+
+      if awk -F'\t' -v n="${name}" '$1 == n {found=1} END {exit !found}' "${XRAY_CLIENTS}" 2>/dev/null; then
+        error "Xray client '${name}' already exists. Use 'sudo tylervpn xray qr ${name}' or revoke it first."
+      fi
+
+      local uuid uri
+      uuid="$("${XRAY_BIN}" uuid)"
+      printf '%s\t%s\n' "${name}" "${uuid}" >> "${XRAY_CLIENTS}"
+      chmod 600 "${XRAY_CLIENTS}"
+
+      xray_sync_and_reload
+      uri="$(xray_build_uri "${name}" "${uuid}")"
+
+      ok "Created Xray (VLESS + REALITY) client '${name}' (${uuid})"
+      echo ""
+      echo -e "${BOLD}Shareable VLESS Link (import into Streisand / Shadowrocket / v2rayNG / v2rayN):${NC}"
+      echo "${uri}"
+      echo ""
+      echo -e "${BOLD}Scan this QR code in your Xray mobile app:${NC}"
+      echo ""
+      qrencode -t ansiutf8 <<< "${uri}"
+      echo ""
+      ;;
+
+    qr)
+      require_root "xray qr $*"
+      load_env
+      xray_require_installed
+
+      local name="${1:-}"
+      [[ -n "${name}" ]] || error "Usage: sudo tylervpn xray qr <client-name>"
+      validate_name "${name}"
+
+      local uuid uri
+      uuid="$(awk -F'\t' -v n="${name}" '$1 == n {print $2; exit}' "${XRAY_CLIENTS}" 2>/dev/null || true)"
+      [[ -n "${uuid}" ]] || error "Xray client '${name}' not found."
+
+      uri="$(xray_build_uri "${name}" "${uuid}")"
+      echo -e "${BOLD}VLESS Link for '${name}':${NC}"
+      echo "${uri}"
+      echo ""
+      echo -e "${BOLD}QR Code for '${name}':${NC}"
+      echo ""
+      qrencode -t ansiutf8 <<< "${uri}"
+      ;;
+
+    link|uri)
+      require_root "xray link $*"
+      load_env
+      xray_require_installed
+
+      local name="${1:-}"
+      [[ -n "${name}" ]] || error "Usage: sudo tylervpn xray link <client-name>"
+      validate_name "${name}"
+
+      local uuid
+      uuid="$(awk -F'\t' -v n="${name}" '$1 == n {print $2; exit}' "${XRAY_CLIENTS}" 2>/dev/null || true)"
+      [[ -n "${uuid}" ]] || error "Xray client '${name}' not found."
+
+      xray_build_uri "${name}" "${uuid}"
+      ;;
+
+    list|ls)
+      require_root "xray list"
+      load_env
+      xray_require_installed
+
+      echo -e "${BOLD}Configured Xray (VLESS + REALITY) Clients:${NC}"
+      printf "  %-20s %-38s\n" "NAME" "UUID"
+      printf "  %-20s %-38s\n" "--------------------" "--------------------------------------"
+
+      if [[ -s "${XRAY_CLIENTS}" ]]; then
+        while IFS=$'\t' read -r cname cuuid; do
+          [[ -n "${cname}" ]] && printf "  %-20s %-38s\n" "${cname}" "${cuuid}"
+        done < "${XRAY_CLIENTS}"
+      else
+        echo "  (no Xray clients yet — run: sudo tylervpn xray add iphone)"
+      fi
+      ;;
+
+    revoke|rm)
+      require_root "xray revoke $*"
+      load_env
+      xray_require_installed
+
+      local name="${1:-}"
+      [[ -n "${name}" ]] || error "Usage: sudo tylervpn xray revoke <client-name>"
+      validate_name "${name}"
+
+      if ! awk -F'\t' -v n="${name}" '$1 == n {found=1} END {exit !found}' "${XRAY_CLIENTS}" 2>/dev/null; then
+        error "Xray client '${name}' does not exist."
+      fi
+
+      local tmp_clients
+      tmp_clients="$(mktemp)"
+      awk -F'\t' -v n="${name}" '$1 != n {print}' "${XRAY_CLIENTS}" > "${tmp_clients}"
+      chmod 600 "${tmp_clients}"
+      mv "${tmp_clients}" "${XRAY_CLIENTS}"
+
+      xray_sync_and_reload
+      ok "Revoked Xray client '${name}' and reloaded ${XRAY_SERVICE}."
+      ;;
+
+    status)
+      require_root "xray status"
+      load_env
+      xray_require_installed
+
+      local svc_state xver xcnt
+      svc_state="$(systemctl is-active "${XRAY_SERVICE}" 2>/dev/null || echo inactive)"
+      xver="$("${XRAY_BIN}" version 2>/dev/null | head -n1 || echo unknown)"
+      xcnt="$(grep -cE '\S' "${XRAY_CLIENTS}" 2>/dev/null || echo 0)"
+
+      echo -e "${BOLD}=== TylerVPN Xray (VLESS + REALITY) Status ===${NC}"
+      echo "  Service:       ${XRAY_SERVICE} (${svc_state})"
+      echo "  Version:       ${xver}"
+      echo "  Listening:     TCP port ${XRAY_PORT}"
+      echo "  Endpoint:      ${WG_ENDPOINT}:${XRAY_PORT}"
+      echo "  Camouflage:    ${XRAY_SERVER_NAME} -> ${XRAY_DEST}"
+      echo "  Clients:       ${xcnt}"
+      ;;
+
+    restart)
+      require_root "xray restart"
+      load_env
+      xray_require_installed
+      if ! "${XRAY_BIN}" run -test -config "${XRAY_CONF}" >/dev/null 2>&1; then
+        "${XRAY_BIN}" run -test -config "${XRAY_CONF}" >&2 || true
+        error "Xray config test failed!"
+      fi
+      systemctl restart "${XRAY_SERVICE}"
+      ok "Restarted ${XRAY_SERVICE}."
+      ;;
+
+    help|-h|--help)
+      cat <<EOF
+TylerVPN Xray (VLESS + REALITY) Commands:
+  sudo tylervpn xray add <name>     Add an Xray client & print VLESS link + QR code
+  sudo tylervpn xray qr <name>      Re-display VLESS link & QR code for a client
+  sudo tylervpn xray link <name>    Print only the raw vless:// URI for copy-paste
+  sudo tylervpn xray list           List all configured Xray clients
+  sudo tylervpn xray revoke <name>  Revoke an Xray client and reload Xray
+  sudo tylervpn xray status         Show Xray service status, port, SNI & client count
+  sudo tylervpn xray restart        Validate config and restart tylervpn-xray.service
+EOF
+      ;;
+
+    *)
+      error "Unknown xray action '${action}'. Run 'tylervpn xray help' for usage."
+      ;;
+  esac
+}
+
 cmd_help() {
   cat <<EOF
-TylerVPN — Native WireGuard Manager (PiVPN-style CLI)
+TylerVPN — Native WireGuard + Xray (VLESS + REALITY) Manager
 
 Usage:
   sudo tylervpn add <name> [--split] [--no-adblock]
-                                       Add a client & print its QR code
+                                       Add a WireGuard client & print its QR code
                                        (--split: only route home LAN/Pi + DNS)
                                        (--no-adblock: bypass ad-blocking DNS)
-  sudo tylervpn qr <name>              Re-display QR code for an existing client
-  sudo tylervpn list                   List all configured clients
-  sudo tylervpn revoke <name>          Revoke a client and hot-reload WireGuard
+  sudo tylervpn qr <name>              Re-display QR code for a WireGuard client
+  sudo tylervpn list                   List all configured WireGuard clients
+  sudo tylervpn revoke <name>          Revoke a WireGuard client and hot-reload
   sudo tylervpn status                 Show WireGuard interface & active peers
   sudo tylervpn adblock <action>       Manage DNS ad blocking (run 'tylervpn adblock help')
+  sudo tylervpn xray <action>          Manage Xray VLESS+REALITY (run 'tylervpn xray help')
   sudo tylervpn doctor                 Run Pi-side health & network diagnostics
   sudo tylervpn uninstall              Cleanly remove TylerVPN from this Pi
   tylervpn help                        Show this help message
@@ -683,6 +940,7 @@ case "${SUBCMD}" in
   revoke|rm) cmd_revoke "$@" ;;
   status)    cmd_status "$@" ;;
   adblock)   cmd_adblock "$@" ;;
+  xray)      cmd_xray "$@" ;;
   doctor)    cmd_doctor "$@" ;;
   uninstall) cmd_uninstall "$@" ;;
   help|-h|--help) cmd_help ;;

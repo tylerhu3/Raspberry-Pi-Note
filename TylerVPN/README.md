@@ -16,10 +16,11 @@ TylerVPN/
 ├── docs/
 │   └── USER_SETUP_GUIDE.md    # Easy checklist for AT&T router, DuckDNS & phone/laptop
 └── scripts/
-    ├── 01-setup-server.sh     # Automated, idempotent WireGuard + ad-block server setup
+    ├── 01-setup-server.sh     # Automated, idempotent WireGuard + ad-block + Xray server setup
     ├── 02-static-ip.sh        # Optional: pin Pi LAN IP via NetworkManager (nmcli)
     ├── 03-ddns-setup.sh       # Optional: free DuckDNS auto-updater (systemd timer)
     ├── 04-adblock-setup.sh    # Standalone/automatic dnsmasq ad-blocking setup
+    ├── 05-xray-setup.sh       # Standalone/automatic Xray (VLESS + REALITY) setup
     ├── tylervpn.sh            # PiVPN-style CLI (installed to /usr/local/bin/tylervpn)
     └── deploy-to-pi.sh        # Syncs TylerVPN/ from your Mac to the Pi
 ```
@@ -76,8 +77,12 @@ Once `01-setup-server.sh` finishes, `tylervpn` is available from any directory:
 | `sudo tylervpn adblock allow \| deny <domain>` | Add a domain to your custom allowlist or denylist (instant reload). |
 | `sudo tylervpn adblock update` | Immediately refresh blocklists from upstream sources. |
 | `sudo tylervpn adblock test <domain>` | Test whether a domain is currently blocked by TylerVPN DNS. |
-| `sudo tylervpn doctor` | Run a full Pi-side diagnostic check (WireGuard, IP forwarding, NAT, DNS ad block, public IP). |
-| `sudo tylervpn uninstall` | Cleanly disable and remove TylerVPN (including ad-blocking DNS) from the Pi. |
+| `sudo tylervpn xray add <name>` | Add an Xray (VLESS + REALITY) client and print its `vless://` link + QR code. |
+| `sudo tylervpn xray qr \| link <name>` | Re-display the QR code or raw `vless://` URI for an existing Xray client. |
+| `sudo tylervpn xray list \| revoke <name>` | List or revoke Xray clients and reload `tylervpn-xray.service`. |
+| `sudo tylervpn xray status \| restart` | Show Xray service status/port/SNI or validate & restart Xray. |
+| `sudo tylervpn doctor` | Run a full Pi-side diagnostic check (WireGuard, IP forwarding, NAT, DNS ad block, Xray, public IP). |
+| `sudo tylervpn uninstall` | Cleanly disable and remove TylerVPN (including ad-blocking DNS and Xray) from the Pi. |
 
 ---
 
@@ -88,6 +93,15 @@ TylerVPN includes a lightweight, isolated **`dnsmasq-base`** DNS sinkhole (`tyle
 - **Auto-updated daily**: Pulls **HaGeZi Multi Light** (ads, trackers, telemetry, malware) via `tylervpn-adblock-update.timer` and validates before reloading.
 - **Instant pause/resume**: `sudo tylervpn adblock disable` pauses blocking while keeping DNS forwarding active so connected devices never lose internet.
 - **Already set up TylerVPN before?** Deploy the updated scripts and run `sudo ./scripts/04-adblock-setup.sh` on your Pi.
+
+---
+
+## Xray (VLESS + REALITY) Coexistence
+
+TylerVPN also includes an idempotent **Xray-core (VLESS + REALITY + `xtls-rprx-vision`)** server (`tylervpn-xray.service`) that runs alongside WireGuard:
+- **Zero conflict with WireGuard**: Listens on **TCP port `443`** (WireGuard uses **UDP `51820`**).
+- **Censorship-resistant**: Camouflages traffic as a normal TLS 1.3 HTTPS connection (`www.microsoft.com` by default), making it suitable for restrictive networks or travel (e.g., China) where standard WireGuard UDP handshakes may be blocked.
+- **Already set up TylerVPN before?** No need to re-run `01-setup-server.sh` — just deploy the updated scripts and run `sudo ./scripts/05-xray-setup.sh` on your Pi, then forward **TCP port `443`** on your router.
 
 ---
 

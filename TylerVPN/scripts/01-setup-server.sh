@@ -41,6 +41,11 @@ WG_OUT_INTERFACE=""
 WG_LAN_SUBNET=""
 WG_MTU="1420"
 WG_KEEPALIVE="25"
+XRAY_ENABLED="1"
+XRAY_PORT="443"
+XRAY_SERVER_NAME="www.microsoft.com"
+XRAY_DEST=""
+XRAY_FINGERPRINT="chrome"
 
 if [[ -f "${RUNTIME_ENV}" ]]; then
   info "Loading existing runtime settings from ${RUNTIME_ENV}..."
@@ -171,12 +176,17 @@ WG_OUT_INTERFACE="${WG_OUT_INTERFACE}"
 WG_LAN_SUBNET="${WG_LAN_SUBNET}"
 WG_MTU="${WG_MTU}"
 WG_KEEPALIVE="${WG_KEEPALIVE}"
+XRAY_ENABLED="${XRAY_ENABLED}"
+XRAY_PORT="${XRAY_PORT}"
+XRAY_SERVER_NAME="${XRAY_SERVER_NAME}"
+XRAY_DEST="${XRAY_DEST}"
+XRAY_FINGERPRINT="${XRAY_FINGERPRINT}"
 PROJECT_DIR="${PROJECT_DIR}"
 EOF
 chmod 600 "${RUNTIME_ENV}"
 
 # 10. Install tylervpn CLI symlink
-chmod +x "${SCRIPT_DIR}/tylervpn.sh" "${SCRIPT_DIR}/04-adblock-setup.sh"
+chmod +x "${SCRIPT_DIR}/tylervpn.sh" "${SCRIPT_DIR}/04-adblock-setup.sh" "${SCRIPT_DIR}/05-xray-setup.sh"
 ln -sf "${SCRIPT_DIR}/tylervpn.sh" /usr/local/bin/tylervpn
 ok "Installed CLI command: /usr/local/bin/tylervpn"
 
@@ -196,7 +206,13 @@ if [[ "${ADBLOCK_ENABLED}" == "1" ]]; then
   "${SCRIPT_DIR}/04-adblock-setup.sh"
 fi
 
-# 13. Summary
+# 13. Optional: Set up Xray (VLESS + REALITY) alongside WireGuard
+if [[ "${XRAY_ENABLED}" == "1" ]]; then
+  info "Setting up Xray (VLESS + REALITY) alongside WireGuard..."
+  "${SCRIPT_DIR}/05-xray-setup.sh"
+fi
+
+# 14. Summary
 PI_LAN_IP="$(ip -o -4 addr show dev "${WG_OUT_INTERFACE}" | awk '{print $4}' | cut -d/ -f1 | head -n1)"
 echo ""
 echo -e "${GREEN}==================================================================${NC}"
@@ -211,10 +227,21 @@ if [[ "${ADBLOCK_ENABLED}" == "1" ]]; then
 else
   echo "  Ad Blocking:   DISABLED (DNS: ${WG_DNS})"
 fi
+if [[ "${XRAY_ENABLED}" == "1" ]]; then
+  echo "  Xray REALITY:  ENABLED (TCP port ${XRAY_PORT}, SNI: ${XRAY_SERVER_NAME})"
+else
+  echo "  Xray REALITY:  DISABLED (enable anytime via sudo ${SCRIPT_DIR}/05-xray-setup.sh)"
+fi
 echo ""
 echo "  Next steps:"
 echo "    1. Forward UDP port ${WG_PORT} -> ${PI_LAN_IP:-<pi-ip>} on your router (192.168.2.254)."
+if [[ "${XRAY_ENABLED}" == "1" ]]; then
+  echo "       Also forward TCP port ${XRAY_PORT} -> ${PI_LAN_IP:-<pi-ip>} for Xray (VLESS + REALITY)."
+fi
 echo "    2. (Optional) Run: sudo ${SCRIPT_DIR}/03-ddns-setup.sh   # for DuckDNS"
 echo "    3. Add your first device:  sudo tylervpn add iphone"
+if [[ "${XRAY_ENABLED}" == "1" ]]; then
+  echo "       Add an Xray client:     sudo tylervpn xray add iphone"
+fi
 echo "    4. Verify health anytime:  sudo tylervpn doctor"
 echo ""

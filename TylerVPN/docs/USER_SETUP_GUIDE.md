@@ -117,6 +117,38 @@ If you already ran `01-setup-server.sh` before ad blocking was added:
 1. Run `sudo ./scripts/04-adblock-setup.sh` on your Pi.
 2. On any **existing** phone/laptop WireGuard profile, edit the tunnel and change **DNS servers** to `10.66.66.1` (or your custom `WG_SERVER_IP` from `/etc/wireguard/tylervpn.env`; all newly created clients get this automatically).
 
+---
+
+## Optional: Xray (VLESS + REALITY) Alongside WireGuard (For Travel / Restrictive Networks)
+
+Standard WireGuard (`UDP 51820`) can be blocked on strict networks (such as China's firewall). TylerVPN includes **Xray (VLESS + REALITY)** on **TCP port `443`** so you can switch to it whenever needed while keeping WireGuard for everyday use.
+
+### 1. Install Xray on an Existing Pi (No Need to Re-run `01-setup-server.sh`)
+*(Fresh runs of `01-setup-server.sh` install Xray automatically.)*
+```bash
+sudo ./scripts/05-xray-setup.sh
+```
+*(Safe to re-run anytime — preserves your Reality keys and existing clients. Pass `--upgrade` to update the Xray binary.)*
+
+### 2. Forward TCP Port `443` on Your Router
+Repeat Step 1 on your AT&T router (**Firewall** → **NAT/Gaming** → **Custom Services**) to add a second rule for your Pi (`<PI_LAN_IP>`):
+- **Service Name**: `TylerVPN-Xray`
+- **Global Port Range**: `443` - `443`
+- **Base Host Port**: `443`
+- **Protocol**: **`TCP`**
+
+### 3. Add a Device & Scan the QR Code
+1. Install an Xray-compatible client app:
+   - **iPhone / iPad**: **Streisand** (free) or **Shadowrocket**
+   - **Android**: **v2rayNG**
+   - **macOS / Windows**: **FoXray**, **Hiddify**, or **v2rayN**
+2. On your Pi, create an Xray client profile:
+   ```bash
+   sudo tylervpn xray add iphone
+   ```
+3. Scan the printed QR code (or copy the `vless://...` link) into your app and toggle it **ON**.
+   *(Tip: In Streisand/Shadowrocket/v2rayNG, enable China GeoIP/GeoSite routing rules when in China so local Chinese apps go direct while YouTube, Google, and your Pi apps go through your home Pi.)*
+
 ### Troubleshooting
 Run the built-in self-check on the Pi:
 ```bash
