@@ -126,9 +126,9 @@ chmod 700 "${XRAY_DIR}"
 if [[ -z "${XRAY_PRIVATE_KEY:-}" || -z "${XRAY_PUBLIC_KEY:-}" ]]; then
   info "Generating new X25519 Reality keypair..."
   KEY_OUT="$("${XRAY_BIN}" x25519)"
-  # Supports both modern (PrivateKey:/Password:) and legacy (Private key:/Public key:) output
-  XRAY_PRIVATE_KEY="$(echo "${KEY_OUT}" | awk -F': *' '/^[Pp]rivate ?[Kk]ey:/ {print $2; exit}' | xargs)"
-  XRAY_PUBLIC_KEY="$(echo "${KEY_OUT}" | awk -F': *' '/^([Pp]ublic ?[Kk]ey|[Pp]assword):/ {print $2; exit}' | xargs)"
+  # Supports modern (PrivateKey:/Password (PublicKey):/Password:) and legacy (Private key:/Public key:) output
+  XRAY_PRIVATE_KEY="$(echo "${KEY_OUT}" | awk -F': *' '/^[Pp]rivate ?[Kk]ey[^:]*:/ {print $2; exit}' | xargs)"
+  XRAY_PUBLIC_KEY="$(echo "${KEY_OUT}" | awk -F': *' '/^([Pp]ublic ?[Kk]ey|[Pp]assword)[^:]*:/ {print $2; exit}' | xargs)"
   if [[ -z "${XRAY_PRIVATE_KEY}" || -z "${XRAY_PUBLIC_KEY}" ]]; then
     error "Failed to parse 'xray x25519' output:\n${KEY_OUT}"
   fi
