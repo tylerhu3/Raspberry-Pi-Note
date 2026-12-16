@@ -72,9 +72,11 @@ Once `01-setup-server.sh` finishes, `tylervpn` is available from any directory:
 
 | Command | Description |
 | :--- | :--- |
-| `sudo tylervpn add <name>` | Add a full-tunnel client (all internet + home LAN + ad blocking) and print a QR code. |
-| `sudo tylervpn add <name> --split` | Add a split-tunnel client (routes `10.66.66.0/24` + home LAN `192.168.2.0/24` + DNS ad blocking). |
+| `sudo tylervpn add <name>` | Add a client using the default tunnel mode (`split` by default: `10.66.66.0/24` + home LAN + DNS ad blocking; configurable via `WG_DEFAULT_TUNNEL_MODE`) and print a QR code. |
+| `sudo tylervpn add <name> --full` | Add a full-tunnel client (routes all internet + home LAN + ad blocking through your Pi). |
+| `sudo tylervpn add <name> --split` | Explicitly add a split-tunnel client (overrides `WG_DEFAULT_TUNNEL_MODE="full"`). |
 | `sudo tylervpn add <name> --no-adblock` | Add a client that bypasses ad blocking and uses upstream DNS directly. |
+| `sudo tylervpn mode <name> <split\|full>` | Switch an existing client between split-tunnel and full-tunnel without changing its keys or IP, and print the updated QR code. |
 | `sudo tylervpn qr <name>` | Re-display the QR code for an existing client. |
 | `sudo tylervpn list` | List all configured clients, their VPN IPs, tunnel mode, and ad-block status. |
 | `sudo tylervpn revoke <name>` | Remove a client and hot-reload WireGuard without dropping other devices. |

@@ -39,6 +39,7 @@ ADBLOCK_LISTS="https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/dnsmasq/
 WG_ENDPOINT=""
 WG_OUT_INTERFACE=""
 WG_LAN_SUBNET=""
+WG_DEFAULT_TUNNEL_MODE="split"
 WG_MTU="1420"
 WG_KEEPALIVE="25"
 XRAY_ENABLED="1"
@@ -61,6 +62,12 @@ if [[ -f "${PROJECT_DIR}/config.env" ]]; then
   # shellcheck disable=SC1091
   source "${PROJECT_DIR}/config.env"
 fi
+
+# Validate default tunnel mode
+case "${WG_DEFAULT_TUNNEL_MODE}" in
+  split|full) ;;
+  *) error "Invalid WG_DEFAULT_TUNNEL_MODE '${WG_DEFAULT_TUNNEL_MODE}'. Use 'split' or 'full'." ;;
+esac
 
 # Resolve effective client DNS based on ADBLOCK_ENABLED unless explicitly overridden
 if [[ -z "${WG_DNS}" ]]; then
@@ -177,6 +184,7 @@ ADBLOCK_LISTS="${ADBLOCK_LISTS}"
 WG_ENDPOINT="${WG_ENDPOINT}"
 WG_OUT_INTERFACE="${WG_OUT_INTERFACE}"
 WG_LAN_SUBNET="${WG_LAN_SUBNET}"
+WG_DEFAULT_TUNNEL_MODE="${WG_DEFAULT_TUNNEL_MODE}"
 WG_MTU="${WG_MTU}"
 WG_KEEPALIVE="${WG_KEEPALIVE}"
 XRAY_ENABLED="${XRAY_ENABLED}"
@@ -234,6 +242,7 @@ echo "  Interface:     ${WG_INTERFACE} (${WG_SERVER_IP}/${SUBNET_PREFIX})"
 echo "  Listening:     UDP port ${WG_PORT}"
 echo "  Pi LAN IP:     ${PI_LAN_IP:-unknown} (on ${WG_OUT_INTERFACE})"
 echo "  VPN Endpoint:  ${WG_ENDPOINT}:${WG_PORT}"
+echo "  Default Mode:  ${WG_DEFAULT_TUNNEL_MODE}-tunnel"
 if [[ "${ADBLOCK_ENABLED}" == "1" ]]; then
   echo "  Ad Blocking:   ENABLED (DNS: ${WG_SERVER_IP} -> ${WG_UPSTREAM_DNS})"
 else

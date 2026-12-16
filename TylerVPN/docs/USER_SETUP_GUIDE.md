@@ -74,24 +74,28 @@ Residential AT&T public IP addresses can change occasionally. If you want your V
 1. Install the official **WireGuard** app from the App Store or Google Play.
 2. On your Pi, create a client profile:
    ```bash
-   # Full tunnel (routes all internet + home LAN + ad blocking through your Pi):
+   # Default: split tunnel (routes home LAN + Pi apps + DNS ad blocking; faster normal browsing):
    sudo tylervpn add iphone
 
-   # OR split tunnel (routes home LAN + Pi apps + DNS ad blocking; faster normal browsing):
-   sudo tylervpn add iphone-home --split
+   # OR full tunnel (routes all internet + home LAN + ad blocking through your Pi):
+   sudo tylervpn add iphone-full --full
 
-   # Optional: add --no-adblock on any client to bypass ad blocking
+   # Optional flags: --split (overrides WG_DEFAULT_TUNNEL_MODE="full"), --no-adblock (bypass ad blocking)
    ```
 3. Open the **WireGuard** app → tap **`+`** → **Create from QR code** → scan the QR code printed in your terminal.
 4. Name the tunnel (e.g., `TylerVPN`) and toggle it **ON**!
+
+*(Tip: You can switch any existing client between split-tunnel and full-tunnel later without changing its keys or IP by running `sudo tylervpn mode <name> <split|full>`, then re-scanning the printed QR code or updating `AllowedIPs` in the WireGuard app.)*
 
 ### macOS / Windows Laptop
 1. Install the official **WireGuard** app from the Mac App Store or `https://www.wireguard.com/install/`.
 2. On your Pi, create a client:
    ```bash
-   sudo tylervpn add macbook
+   sudo tylervpn add macbook            # split tunnel (default)
+   # or: sudo tylervpn add macbook --full
    ```
 3. Print the config on the Pi (`sudo cat /etc/wireguard/clients/macbook.conf`), save it locally as `macbook.conf`, and import it in the WireGuard app (**Import tunnel(s) from file**).
+   *(To switch an existing laptop profile later, run `sudo tylervpn mode macbook full` or `sudo tylervpn mode macbook split` and re-import the updated config.)*
 
 ---
 

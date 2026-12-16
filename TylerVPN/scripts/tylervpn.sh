@@ -35,6 +35,7 @@ load_env() {
   WG_CONF="/etc/wireguard/${WG_INTERFACE}.conf"
   CLIENTS_DIR="/etc/wireguard/clients"
   SERVER_PUB_FILE="/etc/wireguard/keys/server.pub"
+  WG_DEFAULT_TUNNEL_MODE="${WG_DEFAULT_TUNNEL_MODE:-split}"
   WG_UPSTREAM_DNS="${WG_UPSTREAM_DNS:-1.1.1.1, 1.0.0.1}"
   ADBLOCK_ENABLED="${ADBLOCK_ENABLED:-0}"
   ADBLOCK_DIR="/etc/tylervpn/adblock"
@@ -99,12 +100,13 @@ cmd_add() {
   load_env
 
   local name=""
-  local split_mode=0
+  local tunnel_mode="${WG_DEFAULT_TUNNEL_MODE}"
   local no_adblock=0
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --split) split_mode=1; shift ;;
+      --split) tunnel_mode="split"; shift ;;
+      --full) tunnel_mode="full"; shift ;;
       --no-adblock) no_adblock=1; shift ;;
       -*) error "Unknown option: $1" ;;
       *)
@@ -117,6 +119,11 @@ cmd_add() {
         ;;
     esac
   done
+
+  case "${tunnel_mode}" in
+    split|full) ;;
+    *) error "Invalid tunnel mode '${tunnel_mode}'. Expected 'split' or 'full'." ;;
+  esac
 
   if [[ -z "${name}" ]]; then
     read -r -p "Enter a name for the new device (e.g., iphone, macbook): " name
@@ -141,7 +148,7 @@ cmd_add() {
   client_psk="$(wg genpsk)"
 
   local allowed_ips mode_label client_dns adblock_label
-  if [[ "${split_mode}" -eq 1 ]]; then
+  if [[ "${tunnel_mode}" == "split" ]]; then
     allowed_ips="${WG_SUBNET}, ${WG_LAN_SUBNET}"
     mode_label="split-tunnel (VPN + home LAN ${WG_LAN_SUBNET} only)"
   else
@@ -205,6 +212,61 @@ EOF
   echo "For a laptop/desktop, copy the file with:"
   echo "  scp tyler@tylerspie.attlocal.net:${client_conf} ."
   echo "  (Note: requires root read permission, or run 'sudo cat ${client_conf}' on the Pi.)"
+}
+
+cmd_mode() {
+  require_root "mode $*"
+  load_env
+
+  local name="${1:-}"
+  local target_mode="${2:-}"
+  if [[ -z "${name}" || -z "${target_mode}" || $# -gt 2 ]]; then
+    error "Usage: sudo tylervpn mode <client-name> <split|full>"
+  fi
+  validate_name "${name}"
+
+  local allowed_ips mode_label
+  case "${target_mode}" in
+    split)
+      allowed_ips="${WG_SUBNET}, ${WG_LAN_SUBNET}"
+      mode_label="split-tunnel (VPN + home LAN ${WG_LAN_SUBNET} only)"
+      ;;
+    full)
+      allowed_ips="0.0.0.0/0, ::/0"
+      mode_label="full-tunnel (all internet + home LAN)"
+      ;;
+    *)
+      error "Invalid mode '${target_mode}'. Use 'split' or 'full'."
+      ;;
+  esac
+
+  local client_conf="${CLIENTS_DIR}/${name}.conf"
+  [[ -f "${client_conf}" ]] || error "Client config not found: ${client_conf}"
+
+  umask 077
+  local tmp_conf
+  tmp_conf="$(mktemp)"
+  awk -v mode_line="# Mode: ${mode_label}" -v allowed_line="AllowedIPs = ${allowed_ips}" '
+    /^# Mode:/ { print mode_line; seen_mode=1; next }
+    /^\[Interface\]/ && !seen_mode { print mode_line; seen_mode=1 }
+    /^AllowedIPs[[:space:]]*=/ { print allowed_line; seen_allowed=1; next }
+    { print }
+    END { if (!seen_allowed) exit 2 }
+  ' "${client_conf}" > "${tmp_conf}" || {
+    rm -f "${tmp_conf}"
+    error "Could not find an AllowedIPs line in ${client_conf}."
+  }
+
+  chmod 600 "${tmp_conf}"
+  mv "${tmp_conf}" "${client_conf}"
+
+  ok "Updated '${name}' to ${mode_label} (keys and IP unchanged)."
+  echo "Config updated: ${client_conf}"
+  echo ""
+  echo -e "${BOLD}Re-import this QR code in the WireGuard app (or set AllowedIPs to '${allowed_ips}'):${NC}"
+  echo ""
+  qrencode -t ansiutf8 < "${client_conf}"
+  echo ""
 }
 
 cmd_qr() {
@@ -976,10 +1038,14 @@ cmd_help() {
 TylerVPN — Native WireGuard + Xray (VLESS + REALITY) Manager
 
 Usage:
-  sudo tylervpn add <name> [--split] [--no-adblock]
+  sudo tylervpn add <name> [--split|--full] [--no-adblock]
                                        Add a WireGuard client & print its QR code
-                                       (--split: only route home LAN/Pi + DNS)
+                                       (default mode from WG_DEFAULT_TUNNEL_MODE: split)
+                                       (--split: only route VPN + home LAN/Pi + DNS)
+                                       (--full: route all internet + home LAN through Pi)
                                        (--no-adblock: bypass ad-blocking DNS)
+  sudo tylervpn mode <name> <split|full>
+                                       Switch client between split/full tunnel & print QR
   sudo tylervpn qr <name>              Re-display QR code for a WireGuard client
   sudo tylervpn list                   List all configured WireGuard clients
   sudo tylervpn revoke <name>          Revoke a WireGuard client and hot-reload
@@ -998,6 +1064,7 @@ shift || true
 
 case "${SUBCMD}" in
   add)       cmd_add "$@" ;;
+  mode)      cmd_mode "$@" ;;
   qr)        cmd_qr "$@" ;;
   list|ls)   cmd_list "$@" ;;
   revoke|rm) cmd_revoke "$@" ;;
