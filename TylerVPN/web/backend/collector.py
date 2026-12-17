@@ -10,6 +10,7 @@ import os
 import platform
 import re
 import socket
+import stat
 import subprocess
 import time
 import urllib.error
@@ -248,7 +249,18 @@ def _systemctl_is_active(unit: str) -> str:
     return "active" if rc == 0 else "inactive"
 
 
-def _count_file_prefix(path: str, prefix: str) -> int:
+def _probe_path(path: str) -> Tuple[bool, bool]:
+    """Return (is_regular_file, permission_denied) without swallowing EACCES."""
+    try:
+        st = os.stat(path)
+        return stat.S_ISREG(st.st_mode), False
+    except PermissionError:
+        return False, True
+    except OSError:
+        return False, False
+
+
+def _count_file_prefix(path: str, prefix: Any) -> int:
     count = 0
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
@@ -307,8 +319,8 @@ class VPNCollector:
                 "ok": True,
                 "domain": domain,
                 "blocked": is_blocked,
-                "status_code": "NXDOMAIN" if is_blocked else "NOERROR",
-                "answers": [] if is_blocked else ["93.184.216.34"],
+                "status_code": "NOERROR",
+                "answers": ["0.0.0.0"] if is_blocked else ["93.184.216.34"],
                 "dns_server": "10.66.66.1",
                 "demo": True,
             }
@@ -338,10 +350,11 @@ class VPNCollector:
             timeout=4.0,
         )
         answers = [ln.strip() for ln in short_out.splitlines() if ln.strip()]
+        is_blocked = status_code == "NXDOMAIN" or any(a in ("0.0.0.0", "::") for a in answers)
         return {
             "ok": True,
             "domain": domain,
-            "blocked": status_code == "NXDOMAIN",
+            "blocked": is_blocked,
             "status_code": status_code,
             "answers": answers,
             "dns_server": dns_ip,
@@ -485,7 +498,7 @@ class VPNCollector:
 
     def _build_live_status(self) -> Dict[str, Any]:
         now = time.time()
-        installed = os.path.isfile(RUNTIME_ENV_PATH)
+        installed, wg_perm_denied = _probe_path(RUNTIME_ENV_PATH)
         env = parse_env_file(RUNTIME_ENV_PATH) if installed else {}
 
         wg_iface = env.get("WG_INTERFACE", "wg0")
@@ -494,12 +507,17 @@ class VPNCollector:
         wg_server_ip = env.get("WG_SERVER_IP", "10.66.66.1")
         wg_mtu = _safe_int(env.get("WG_MTU", "1420"), 1420)
         wg_upstream_dns = env.get("WG_UPSTREAM_DNS", "1.1.1.1, 1.0.0.1")
+        wg_default_tunnel_mode = env.get("WG_DEFAULT_TUNNEL_MODE", "split")
 
         network = self._collect_network(env)
         system = self._collect_system()
 
         # WireGuard status & peers
-        wg_service = _systemctl_is_active(f"wg-quick@{wg_iface}") if installed else "not-installed"
+        wg_service = (
+            _systemctl_is_active(f"wg-quick@{wg_iface}")
+            if (installed or wg_perm_denied)
+            else "not-installed"
+        )
         pubkey_to_name: Dict[str, str] = {}
         wg_conf_path = f"/etc/wireguard/{wg_iface}.conf"
         try:
@@ -537,6 +555,7 @@ class VPNCollector:
 
         wireguard = {
             "installed": installed,
+            "permission_denied": wg_perm_denied,
             "service": f"wg-quick@{wg_iface}",
             "service_state": wg_service,
             "active": wg_service == "active" and rc_wg == 0,
@@ -545,6 +564,7 @@ class VPNCollector:
             "subnet": wg_subnet,
             "port": iface_info.get("listen_port") or wg_port,
             "mtu": wg_mtu,
+            "default_tunnel_mode": wg_default_tunnel_mode,
             "endpoint": f"{network['endpoint']}:{wg_port}",
             "public_key_short": (
                 f"{iface_info['public_key'][:10]}…{iface_info['public_key'][-4:]}"
@@ -563,8 +583,8 @@ class VPNCollector:
         adblock_svc = _systemctl_is_active("tylervpn-dns.service") if adblock_installed else "not-installed"
         adblock_timer = _systemctl_is_active("tylervpn-adblock-update.timer") if adblock_installed else "inactive"
         adblock_rules_active = os.path.islink(os.path.join(ADBLOCK_ENABLED_DIR, "10-blocklist.conf"))
-        block_cnt = _count_file_prefix(os.path.join(ADBLOCK_DIR, "blocklist.conf"), "local=/")
-        deny_cnt = _count_file_prefix(os.path.join(ADBLOCK_DIR, "denylist.conf"), "local=/")
+        block_cnt = _count_file_prefix(os.path.join(ADBLOCK_DIR, "blocklist.conf"), ("address=/", "local=/"))
+        deny_cnt = _count_file_prefix(os.path.join(ADBLOCK_DIR, "denylist.conf"), ("address=/", "local=/"))
         allow_cnt = _count_file_prefix(os.path.join(ADBLOCK_DIR, "allowlist.conf"), "server=/")
         last_updated = ""
         try:
@@ -587,13 +607,20 @@ class VPNCollector:
         }
 
         # Xray status
-        xray_installed = os.path.isfile(XRAY_CONF_PATH) and os.path.isfile(XRAY_ENV_PATH)
+        xray_conf_ok, xray_conf_perm_denied = _probe_path(XRAY_CONF_PATH)
+        xray_env_ok, xray_env_perm_denied = _probe_path(XRAY_ENV_PATH)
+        xray_installed = xray_conf_ok and xray_env_ok
+        xray_perm_denied = xray_conf_perm_denied or xray_env_perm_denied
         xray_env = parse_env_file(XRAY_ENV_PATH) if xray_installed else {}
         xray_port = _safe_int(xray_env.get("XRAY_PORT", env.get("XRAY_PORT", "443")), 443)
         xray_sni = xray_env.get("XRAY_SERVER_NAME", env.get("XRAY_SERVER_NAME", "www.microsoft.com"))
         xray_dest = xray_env.get("XRAY_DEST", f"{xray_sni}:443")
         xray_fp = xray_env.get("XRAY_FINGERPRINT", env.get("XRAY_FINGERPRINT", "chrome"))
-        xray_svc = _systemctl_is_active("tylervpn-xray.service") if xray_installed else "not-installed"
+        xray_svc = (
+            _systemctl_is_active("tylervpn-xray.service")
+            if (xray_installed or xray_perm_denied)
+            else "not-installed"
+        )
         xray_clients: List[Dict[str, str]] = []
         if os.path.isfile(XRAY_CLIENTS_PATH):
             try:
@@ -610,6 +637,7 @@ class VPNCollector:
 
         xray = {
             "installed": xray_installed,
+            "permission_denied": xray_perm_denied,
             "service_state": xray_svc,
             "active": xray_svc == "active",
             "port": xray_port,
@@ -622,9 +650,12 @@ class VPNCollector:
             "client_count": len(xray_clients),
         }
 
+        permission_denied = wg_perm_denied or xray_perm_denied
+
         # Diagnostics (mirrors `tylervpn doctor`)
         checks = self._run_diagnostics(
             installed=installed,
+            permission_denied=permission_denied,
             wireguard=wireguard,
             adblock=adblock,
             xray=xray,
@@ -632,13 +663,21 @@ class VPNCollector:
             env=env,
         )
         issues = sum(1 for c in checks if c["status"] in ("warn", "error"))
-        overall_health = "healthy" if (installed and wireguard["active"] and issues == 0) else (
-            "setup" if not installed else ("degraded" if wireguard["active"] else "down")
-        )
+        if permission_denied and not installed:
+            overall_health = "permission_error"
+        elif installed and wireguard["active"] and issues == 0:
+            overall_health = "healthy"
+        elif not installed:
+            overall_health = "setup"
+        elif wireguard["active"]:
+            overall_health = "degraded"
+        else:
+            overall_health = "down"
 
         return {
             "timestamp": int(now),
             "demo": False,
+            "permission_denied": permission_denied,
             "overall_health": overall_health,
             "issues_count": issues,
             "wireguard": wireguard,
@@ -657,6 +696,7 @@ class VPNCollector:
     def _run_diagnostics(
         self,
         installed: bool,
+        permission_denied: bool,
         wireguard: Dict[str, Any],
         adblock: Dict[str, Any],
         xray: Dict[str, Any],
@@ -664,6 +704,26 @@ class VPNCollector:
         env: Dict[str, str],
     ) -> List[Dict[str, str]]:
         checks: List[Dict[str, str]] = []
+        if permission_denied and not installed:
+            checks.append({
+                "id": "permissions",
+                "label": "Dashboard Root Permissions",
+                "status": "error",
+                "detail": (
+                    "Cannot read /etc/wireguard/tylervpn.env (permission denied). "
+                    "Start the dashboard as root via systemd: sudo ./scripts/06-dashboard-setup.sh "
+                    "or sudo systemctl restart tylervpn-dashboard.service"
+                ),
+            })
+            if wireguard["service_state"] == "active":
+                checks.append({
+                    "id": "wg_service",
+                    "label": f"WireGuard Service ({wireguard['service']})",
+                    "status": "ok",
+                    "detail": "Service is active (live peer metrics require root dashboard access)",
+                })
+            return checks
+
         if not installed:
             checks.append({
                 "id": "installed",
@@ -877,10 +937,12 @@ class VPNCollector:
         return {
             "timestamp": now,
             "demo": True,
+            "permission_denied": False,
             "overall_health": "healthy",
             "issues_count": 0,
             "wireguard": {
                 "installed": True,
+                "permission_denied": False,
                 "service": "wg-quick@wg0",
                 "service_state": "active",
                 "active": True,
@@ -889,6 +951,7 @@ class VPNCollector:
                 "subnet": "10.66.66.0/24",
                 "port": 51820,
                 "mtu": 1420,
+                "default_tunnel_mode": "split",
                 "endpoint": "tylerhome.duckdns.org:51820",
                 "public_key_short": "aB3cDe5FgH…9xYz",
                 "peers": peers,
@@ -911,6 +974,7 @@ class VPNCollector:
             },
             "xray": {
                 "installed": True,
+                "permission_denied": False,
                 "service_state": "active",
                 "active": True,
                 "port": 443,

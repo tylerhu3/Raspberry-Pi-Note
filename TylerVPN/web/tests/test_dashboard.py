@@ -7,6 +7,7 @@ import os
 import sys
 import threading
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 
@@ -15,6 +16,8 @@ if WEB_ROOT not in sys.path:
     sys.path.insert(0, WEB_ROOT)
 
 from backend.collector import (
+    VPNCollector,
+    _probe_path,
     mask_uuid,
     parse_client_conf_metadata,
     parse_wg_conf_peer_names,
@@ -118,6 +121,34 @@ AllowedIPs = 10.66.66.0/24, 192.168.2.0/24
         self.assertIsNone(validate_domain("localhost"))
         self.assertEqual(mask_uuid("9f8c2a1b-1234-5678-9abc-def012344e7d"), "9f8c2a1b…4e7d")
 
+    def test_probe_path_distinguishes_permission_denied(self) -> None:
+        with mock.patch("backend.collector.os.stat", side_effect=PermissionError(13, "Permission denied")):
+            exists, perm_denied = _probe_path("/etc/wireguard/tylervpn.env")
+        self.assertFalse(exists)
+        self.assertTrue(perm_denied)
+
+        with mock.patch("backend.collector.os.stat", side_effect=FileNotFoundError(2, "No such file")):
+            exists, perm_denied = _probe_path("/etc/wireguard/tylervpn.env")
+        self.assertFalse(exists)
+        self.assertFalse(perm_denied)
+
+    def test_live_status_reports_permission_error_instead_of_uninitialized(self) -> None:
+        collector = VPNCollector(demo_mode=False)
+        with (
+            mock.patch("backend.collector._probe_path", return_value=(False, True)),
+            mock.patch("backend.collector._systemctl_is_active", return_value="active"),
+            mock.patch("backend.collector._run_cmd", return_value=(1, "", "Operation not permitted")),
+            mock.patch.object(collector, "_get_public_ip", return_value="1.2.3.4"),
+        ):
+            status = collector._build_live_status()
+
+        self.assertTrue(status["permission_denied"])
+        self.assertEqual(status["overall_health"], "permission_error")
+        self.assertTrue(status["wireguard"]["permission_denied"])
+        self.assertEqual(status["wireguard"]["service_state"], "active")
+        self.assertEqual(status["diagnostics"][0]["id"], "permissions")
+        self.assertEqual(status["diagnostics"][0]["status"], "error")
+
 
 class DashboardHTTPTests(unittest.TestCase):
     @classmethod
@@ -150,9 +181,11 @@ class DashboardHTTPTests(unittest.TestCase):
         self.assertEqual(status, 200)
         data = json.loads(body)
         self.assertTrue(data["demo"])
+        self.assertFalse(data["permission_denied"])
         self.assertEqual(data["overall_health"], "healthy")
         self.assertEqual(data["wireguard"]["online_count"], 2)
         self.assertEqual(data["wireguard"]["peer_count"], 4)
+        self.assertEqual(data["wireguard"]["default_tunnel_mode"], "split")
         self.assertTrue(data["adblock"]["blocking_enabled"])
         self.assertTrue(data["xray"]["active"])
         self.assertGreaterEqual(len(data["diagnostics"]), 5)
@@ -163,7 +196,8 @@ class DashboardHTTPTests(unittest.TestCase):
         data = json.loads(body)
         self.assertTrue(data["ok"])
         self.assertTrue(data["blocked"])
-        self.assertEqual(data["status_code"], "NXDOMAIN")
+        self.assertEqual(data["status_code"], "NOERROR")
+        self.assertEqual(data["answers"], ["0.0.0.0"])
 
         status2, _, body2 = self._get("/api/adblock/test?domain=example.com")
         self.assertEqual(status2, 200)
@@ -177,9 +211,10 @@ class DashboardHTTPTests(unittest.TestCase):
 
     def test_static_frontend_assets(self) -> None:
         for path, expected_snippet in (
-            ("/", "TylerVPN"),
+            ("/", "Split Tunnel — Default"),
             ("/styles.css", "--bg-card"),
-            ("/app.js", "/api/status"),
+            ("/app.js", "tylervpn mode"),
+            ("/app.js", "permission_denied"),
         ):
             status, _, body = self._get(path)
             self.assertEqual(status, 200)

@@ -443,7 +443,7 @@ cmd_doctor() {
 
     if [[ -L "${ADBLOCK_ENABLED_DIR}/10-blocklist.conf" ]]; then
       local bcount
-      bcount="$(grep -c '^local=/' "${ADBLOCK_DIR}/blocklist.conf" 2>/dev/null || echo 0)"
+      bcount="$(grep -cE '^(local|address)=/' "${ADBLOCK_DIR}/blocklist.conf" 2>/dev/null || echo 0)"
       if [[ "${bcount}" -gt 0 ]]; then
         ok "Ad-blocking rules active (${bcount} blocked domains)."
       else
@@ -609,9 +609,9 @@ cmd_adblock() {
       else
         rules_state="${YELLOW}PAUSED (DNS forwarding still active)${NC}"
       fi
-      block_cnt="$(grep -c '^local=/' "${ADBLOCK_DIR}/blocklist.conf" 2>/dev/null || echo 0)"
+      block_cnt="$(grep -cE '^(local|address)=/' "${ADBLOCK_DIR}/blocklist.conf" 2>/dev/null || echo 0)"
       allow_cnt="$(grep -c '^server=/' "${ADBLOCK_DIR}/allowlist.conf" 2>/dev/null || echo 0)"
-      deny_cnt="$(grep -c '^local=/' "${ADBLOCK_DIR}/denylist.conf" 2>/dev/null || echo 0)"
+      deny_cnt="$(grep -cE '^(local|address)=/' "${ADBLOCK_DIR}/denylist.conf" 2>/dev/null || echo 0)"
       last_upd="$(cat "${ADBLOCK_DIR}/last_updated" 2>/dev/null || echo 'never')"
 
       echo -e "${BOLD}=== TylerVPN Ad Blocking Status ===${NC}"
@@ -750,6 +750,8 @@ cmd_adblock() {
         answers="$(dig "@${WG_SERVER_IP}" +short +time=2 +tries=1 "${dom}" A 2>/dev/null | tr '\n' ' ' | xargs || true)"
         if [[ "${status_code}" == "NXDOMAIN" ]]; then
           ok "BLOCKED (${status_code}): ${dom}"
+        elif [[ "${answers}" == "0.0.0.0" || "${answers}" == "::" ]]; then
+          ok "BLOCKED (${answers}): ${dom}"
         elif [[ -n "${answers}" ]]; then
           info "ALLOWED (${status_code:-NOERROR}): ${dom} -> ${answers}"
         else

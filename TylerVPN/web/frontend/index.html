@@ -369,9 +369,10 @@
             <div class="builder-field">
               <label for="tunnel-mode-select">Tunnel Mode (WireGuard)</label>
               <select id="tunnel-mode-select">
+                <option value="split" selected>Split Tunnel — Default (Home LAN + Pi Apps + AdBlock)</option>
                 <option value="full">Full Tunnel (All internet + Home LAN + AdBlock)</option>
-                <option value="split">Split Tunnel (Home LAN + Pi Apps + AdBlock only)</option>
-                <option value="noadblock">Full Tunnel (No AdBlock)</option>
+                <option value="split-noadblock">Split Tunnel (No AdBlock)</option>
+                <option value="full-noadblock">Full Tunnel (No AdBlock)</option>
               </select>
             </div>
           </div>
@@ -407,7 +408,7 @@
             <li>Turn <strong>OFF Wi-Fi</strong> on your phone (use 5G/LTE cellular) and toggle <strong>TylerVPN ON</strong>.</li>
             <li>Switch back to the <strong>Live Status</strong> tab on this dashboard — your device should show a green <strong>Online</strong> badge with a fresh handshake and growing traffic counters.</li>
             <li>Open Raspberry Notes at <code class="inline-code dyn-notes-vpn">http://10.66.66.1:5050</code> or Daily Pi Journal at <code class="inline-code dyn-journal-vpn">http://10.66.66.1:5051</code> over cellular.</li>
-            <li>Use the <strong>Live Domain Block Tester</strong> on the Status tab with <code class="inline-code">doubleclick.net</code> — it should report <strong>BLOCKED (NXDOMAIN)</strong>.</li>
+            <li>Use the <strong>Live Domain Block Tester</strong> on the Status tab with <code class="inline-code">doubleclick.net</code> — it should report <strong>BLOCKED (0.0.0.0)</strong>.</li>
           </ol>
         </div>
       </section>

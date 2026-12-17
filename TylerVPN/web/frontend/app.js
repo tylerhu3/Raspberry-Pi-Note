@@ -5,6 +5,13 @@
 
   const REFRESH_INTERVAL_MS = 10000;
   const CHECKLIST_STORAGE_KEY = "tylervpn_setup_checklist_v1";
+  const DEFAULT_DEVICE_NAMES = {
+    ios: "iphone",
+    android: "android",
+    macos: "macbook",
+    windows: "windows",
+    xray: "travel",
+  };
 
   let latestData = null;
   let activeDeviceTab = "ios";
@@ -59,7 +66,7 @@
     const cleaned = String(raw || "")
       .trim()
       .replace(/[^a-zA-Z0-9_-]/g, "");
-    return cleaned || "iphone";
+    return cleaned || DEFAULT_DEVICE_NAMES[activeDeviceTab] || "iphone";
   }
 
   // ---------- Toast & Clipboard ----------
@@ -115,6 +122,8 @@
       setPill(overallBadge, "ok", "All Systems Healthy", true);
     } else if (data.overall_health === "degraded") {
       setPill(overallBadge, "warn", `${data.issues_count} Warning(s)`, true);
+    } else if (data.overall_health === "permission_error") {
+      setPill(overallBadge, "err", "Permission Needed", true);
     } else if (data.overall_health === "setup") {
       setPill(overallBadge, "info", "Setup Needed", true);
     } else {
@@ -127,7 +136,12 @@
 
     // Alert banner
     const alertBanner = document.getElementById("alert-banner");
-    if (!wg.installed) {
+    if (data.permission_denied && !wg.installed) {
+      alertBanner.className = "alert-banner alert-err";
+      alertBanner.innerHTML = `
+        <span><strong>Dashboard cannot read <code class="inline-code">/etc/wireguard</code> (permission denied).</strong> TylerVPN appears to be installed, but this dashboard process is running without root privileges. Start it via systemd with <code class="inline-code">sudo ./scripts/06-dashboard-setup.sh</code> or <code class="inline-code">sudo systemctl restart tylervpn-dashboard.service</code>.</span>
+      `;
+    } else if (!wg.installed) {
       alertBanner.className = "alert-banner";
       alertBanner.innerHTML = `
         <span><strong>TylerVPN is not initialized on this Pi yet.</strong> Run <code class="inline-code">sudo ./scripts/01-setup-server.sh</code> on your Pi, then follow the Easy Setup Guide.</span>
@@ -152,14 +166,29 @@
     }
 
     // KPI 1: WireGuard
-    setPill(
-      document.getElementById("kpi-wg-pill"),
-      wg.active ? "ok" : wg.installed ? "err" : "muted",
-      wg.active ? "Active" : wg.installed ? wg.service_state : "Not Installed",
-      true
-    );
-    document.getElementById("kpi-wg-peers").textContent = `${wg.online_count} / ${wg.peer_count} online`;
-    document.getElementById("kpi-wg-meta").textContent = `UDP ${wg.port} • Subnet ${wg.subnet} • MTU ${wg.mtu}`;
+    const wgPillVariant = wg.active
+      ? "ok"
+      : wg.permission_denied
+      ? "err"
+      : wg.installed
+      ? "err"
+      : "muted";
+    const wgPillText = wg.active
+      ? "Active"
+      : wg.permission_denied
+      ? wg.service_state === "active"
+        ? "Active (No Root)"
+        : "No Root Access"
+      : wg.installed
+      ? wg.service_state
+      : "Not Installed";
+    setPill(document.getElementById("kpi-wg-pill"), wgPillVariant, wgPillText, true);
+    document.getElementById("kpi-wg-peers").textContent = wg.permission_denied
+      ? "Root required"
+      : `${wg.online_count} / ${wg.peer_count} online`;
+    const defaultModeLabel = wg.default_tunnel_mode === "full" ? "full-tunnel" : "split-tunnel";
+    document.getElementById("kpi-wg-meta").textContent =
+      `UDP ${wg.port} • Default ${defaultModeLabel} • MTU ${wg.mtu}`;
 
     // KPI 2: Traffic
     document.getElementById("kpi-iface-pill").textContent = wg.interface;
@@ -195,7 +224,13 @@
     // KPI 4: Xray
     const xrPill = document.getElementById("kpi-xray-pill");
     const xrDetailPill = document.getElementById("xray-detail-pill");
-    if (!xr.installed) {
+    if (xr.permission_denied && !xr.installed) {
+      const xrPermText = xr.active ? "Active (No Root)" : "No Root Access";
+      setPill(xrPill, "err", xrPermText, true);
+      setPill(xrDetailPill, "err", xrPermText, true);
+      document.getElementById("kpi-xray-clients").textContent = "Root required";
+      document.getElementById("kpi-xray-meta").textContent = "Run dashboard as root via systemd";
+    } else if (!xr.installed) {
       setPill(xrPill, "muted", "Not Installed");
       setPill(xrDetailPill, "muted", "Not Installed");
       document.getElementById("kpi-xray-clients").textContent = "—";
@@ -276,7 +311,9 @@
     document.getElementById("xr-version").textContent = xr.installed ? (xr.version || "Installed") : "—";
 
     const xrList = document.getElementById("xray-clients-list");
-    if (!xr.installed) {
+    if (xr.permission_denied && !xr.installed) {
+      xrList.innerHTML = `<span class="muted-small">Dashboard needs root permission to read <code class="inline-code">/etc/tylervpn/xray</code>.</span>`;
+    } else if (!xr.installed) {
       xrList.innerHTML = `<span class="muted-small">Install with <code class="inline-code">sudo ./scripts/05-xray-setup.sh</code></span>`;
     } else if (!xr.clients || xr.clients.length === 0) {
       xrList.innerHTML = `<span class="muted-small">No Xray clients yet — run <code class="inline-code">sudo tylervpn xray add iphone</code></span>`;
@@ -415,8 +452,21 @@
     const panel = document.getElementById("device-instructions");
     const name = sanitizeDeviceName(document.getElementById("device-name-input").value);
     const mode = document.getElementById("tunnel-mode-select").value;
-    const flag = mode === "split" ? " --split" : mode === "noadblock" ? " --no-adblock" : "";
-    const addCmd = `sudo tylervpn add ${name}${flag}`;
+    const defaultMode = (latestData && latestData.wireguard && latestData.wireguard.default_tunnel_mode) || "split";
+
+    const flags = [];
+    if (mode === "full" || mode === "full-noadblock") {
+      if (defaultMode !== "full") flags.push("--full");
+    } else if (mode === "split" || mode === "split-noadblock") {
+      if (defaultMode === "full") flags.push("--split");
+    }
+    if (mode === "split-noadblock" || mode === "full-noadblock") {
+      flags.push("--no-adblock");
+    }
+    const flagStr = flags.length ? ` ${flags.join(" ")}` : "";
+    const addCmd = `sudo tylervpn add ${name}${flagStr}`;
+    const switchTarget = mode.startsWith("full") ? "split" : "full";
+    const modeCmd = `sudo tylervpn mode ${name} ${switchTarget}`;
     const catCmd = `sudo cat /etc/wireguard/clients/${name}.conf`;
     const xrayCmd = `sudo tylervpn xray add ${name}`;
     const xrPort = latestData ? latestData.xray.port : 443;
@@ -436,6 +486,7 @@
           <li>Open <strong>WireGuard</strong> → tap <strong>+</strong> → <strong>Create from QR code</strong> → scan the terminal QR code.</li>
           <li>Name the tunnel <strong>TylerVPN</strong> and toggle it <strong>ON</strong>!</li>
         </ol>
+        <p class="muted-small">Tip: Switch an existing device between split and full tunnel later without changing keys or IP: <code class="inline-code">${escapeHtml(modeCmd)}</code></p>
       `;
     } else if (activeDeviceTab === "macos" || activeDeviceTab === "windows") {
       const dl =
@@ -459,6 +510,7 @@
           </li>
           <li>In the WireGuard app, click <strong>Import tunnel(s) from file</strong>, pick <code class="inline-code">${escapeHtml(name)}.conf</code>, and click <strong>Activate</strong>.</li>
         </ol>
+        <p class="muted-small">Tip: Switch an existing device between split and full tunnel later without changing keys or IP: <code class="inline-code">${escapeHtml(modeCmd)}</code></p>
       `;
     } else {
       panel.innerHTML = `
@@ -483,7 +535,9 @@
 
   function renderCliCheatSheet() {
     const commands = [
-      { desc: "Add a WireGuard device + QR code", cmd: "sudo tylervpn add iphone" },
+      { desc: "Add a WireGuard device (split tunnel default) + QR", cmd: "sudo tylervpn add iphone" },
+      { desc: "Add a full-tunnel WireGuard device + QR", cmd: "sudo tylervpn add iphone-full --full" },
+      { desc: "Switch an existing device between split & full tunnel", cmd: "sudo tylervpn mode iphone full" },
       { desc: "Re-display QR code for existing device", cmd: "sudo tylervpn qr iphone" },
       { desc: "List all WireGuard clients", cmd: "sudo tylervpn list" },
       { desc: "Revoke a lost/old device", cmd: "sudo tylervpn revoke old-phone" },
@@ -525,8 +579,10 @@
         resultEl.className = "test-result res-error";
         resultEl.textContent = data.error || "Lookup failed.";
       } else if (data.blocked) {
+        const sinkhole = (data.answers || []).find((a) => a === "0.0.0.0" || a === "::");
+        const blockReason = sinkhole || data.status_code;
         resultEl.className = "test-result res-blocked";
-        resultEl.innerHTML = `<strong>BLOCKED (${escapeHtml(data.status_code)})</strong> — <code class="inline-code">${escapeHtml(data.domain)}</code> is sinkholed by ${escapeHtml(data.dns_server)}.`;
+        resultEl.innerHTML = `<strong>BLOCKED (${escapeHtml(blockReason)})</strong> — <code class="inline-code">${escapeHtml(data.domain)}</code> is sinkholed by ${escapeHtml(data.dns_server)}.`;
       } else {
         const ips = (data.answers || []).join(", ") || "no A record";
         resultEl.className = "test-result res-allowed";
@@ -632,16 +688,22 @@
     });
 
     // Device tabs & command builder
+    const deviceNameInput = document.getElementById("device-name-input");
+    const builtInNames = new Set(Object.values(DEFAULT_DEVICE_NAMES));
     document.querySelectorAll(".device-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         activeDeviceTab = btn.dataset.device;
+        const currentVal = deviceNameInput.value.trim();
+        if (!currentVal || builtInNames.has(currentVal)) {
+          deviceNameInput.value = DEFAULT_DEVICE_NAMES[activeDeviceTab] || "iphone";
+        }
         document.querySelectorAll(".device-tab").forEach((b) =>
           b.classList.toggle("active", b === btn)
         );
         renderDeviceInstructions();
       });
     });
-    document.getElementById("device-name-input").addEventListener("input", renderDeviceInstructions);
+    deviceNameInput.addEventListener("input", renderDeviceInstructions);
     document.getElementById("tunnel-mode-select").addEventListener("change", renderDeviceInstructions);
 
     // Checklist persistence

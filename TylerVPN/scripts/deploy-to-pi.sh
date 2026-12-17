@@ -12,7 +12,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-PI_HOST="${PI_HOST:-tyler@tylerspie.attlocal.net}"
+PI_HOST="${PI_HOST:-tyler@TylersPie.local}"
 PI_DEST="${PI_DEST:-/home/tyler/Projects/Raspberry-Pi-Note/TylerVPN}"
 
 echo "Uploading TylerVPN to ${PI_HOST}:${PI_DEST} ..."
